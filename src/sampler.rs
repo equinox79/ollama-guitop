@@ -34,7 +34,7 @@ pub fn start() -> UnboundedReceiver<Snapshot> {
     let (tx, rx) = unbounded();
     std::thread::spawn(move || {
         let (Ok(mut sys), Ok(mut components)) = (System::new(), Components::new_with_refreshed_list()) else {
-            eprintln!("このOSではシステム情報を取得できません");
+            eprintln!("{}", crate::i18n::tr("このOSではシステム情報を取得できません", "System information is not available on this OS"));
             return;
         };
         let gpu = Gpu::new();

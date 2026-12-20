@@ -1,5 +1,6 @@
 //! ポップオーバーの画面
 
+use crate::i18n::tr;
 use std::collections::{HashSet, VecDeque};
 use std::f32::consts::TAU;
 use std::sync::{Arc, LazyLock};
@@ -181,9 +182,9 @@ impl Popover {
         let (pinned, current) = (m.pinned, m.mode);
         let compact = current == Mode::Compact;
         let status = if m.snap.host.is_empty() {
-            "接続中…".to_string()
+            tr("接続中…", "connecting…").to_string()
         } else {
-            String::from(if online { "稼働中" } else { "停止中" })
+            String::from(if online { tr("稼働中", "running") } else { tr("停止中", "stopped") })
         };
         let button = |id: &'static str, label: &'static str, on: bool| {
             // 見出しに収まるように、横の余白は小さめ
@@ -224,9 +225,9 @@ impl Popover {
             .p(px(2.))
             .rounded(px(8.))
             .bg(rgb(pal().track))
-            .child(mode("detail", "詳細", Mode::Detail))
-            .child(mode("compact", "小型", Mode::Compact))
-            .child(mode("larry", "ラリー", Mode::Larry));
+            .child(mode("detail", tr("詳細", "Detail"), Mode::Detail))
+            .child(mode("compact", tr("小型", "Mini"), Mode::Compact))
+            .child(mode("larry", tr("ラリー", "Larry"), Mode::Larry));
         let title = if compact {
             // 小型では、稼働状態を見出しの代わりにする
             div().flex().items_center().gap(px(8.)).child(dot(if online { pal().green } else { pal().red })).child(
@@ -238,7 +239,10 @@ impl Popover {
                 .items_center()
                 .gap(px(8.))
                 .child(img(LOGO.clone()).size(px(28.)).flex_none())
-                .child(div().text_size(px(15.)).font_weight(FontWeight::BOLD).child("OWT"))
+                .child(div().text_size(px(15.)).font_weight(FontWeight::BOLD).child(
+                    // ラリーモードは幅が広いので、略さずに書く
+                    if current == Mode::Larry { "ollama-watchtower" } else { "OWT" },
+                ))
         };
         div()
             .flex()
@@ -267,7 +271,7 @@ impl Popover {
                     cx.notify();
                 })
             })))
-            .child(button("pin", "固定", pinned).on_click(cx.listener(|this, _, _, cx| {
+            .child(button("pin", tr("固定", "Pin"), pinned).on_click(cx.listener(|this, _, _, cx| {
                 this.monitor.update(cx, |m, cx| {
                     m.pinned = !m.pinned;
                     cx.notify();
@@ -309,7 +313,7 @@ impl Popover {
 }
 
 fn gpu_sub(s: &Snapshot) -> String {
-    let Some(g) = &s.gpu else { return "GPU 情報なし".into() };
+    let Some(g) = &s.gpu else { return tr("GPU 情報なし", "No GPU info").into() };
     let mut parts = vec![g.name.clone()];
     parts.extend(g.temp.map(|t| format!("{t}°C")));
     parts.extend(g.power_w.map(|w| format!("{w:.0}W")));
@@ -319,7 +323,7 @@ fn gpu_sub(s: &Snapshot) -> String {
 fn vram_sub(s: &Snapshot) -> String {
     match &s.gpu {
         Some(g) if g.vram_total > 0 => format!("{:.1} / {:.1} GB", gib(g.vram_used), gib(g.vram_total)),
-        Some(g) => format!("{:.1} GB 使用", gib(g.vram_used)),
+        Some(g) => trf!("{:.1} GB 使用", "{:.1} GB used", gib(g.vram_used)),
         None => "—".into(),
     }
 }
@@ -331,8 +335,8 @@ fn footer(s: &Snapshot) -> gpui::Div {
         .justify_between()
         .text_size(px(11.))
         .text_color(rgb(pal().gray))
-        .child(format!("{} {} · 更新 1秒間隔", if s.models.is_some() { "稼働中" } else { "停止中" }, s.host))
-        .child("トレイ常駐 · クリックで開閉")
+        .child(trf!("{} {} · 更新 1秒間隔", "{} {} · every 1s", if s.models.is_some() { tr("稼働中", "Running") } else { tr("停止中", "Stopped") }, s.host))
+        .child(tr("トレイ常駐 · クリックで開閉", "In the tray · click to toggle"))
 }
 
 /// ラリーモード。左に状態の絵、右に数値
@@ -353,7 +357,7 @@ fn larry_view(m: &Monitor, monitor: &Entity<Monitor>) -> gpui::Div {
             ),
         )
         .child(div().flex_none().h(px(1.)).bg(rgb(pal().line)))
-        .child(div().flex().flex_none().justify_center().py(px(8.)).child(format!("状態: {status}")));
+        .child(div().flex().flex_none().justify_center().py(px(8.)).child(trf!("状態: {status}", "Status: {status}")));
     let stats = div()
         .flex()
         .flex_none()
@@ -426,8 +430,8 @@ fn compact_models(m: &Monitor, monitor: &Entity<Monitor>) -> impl IntoElement {
     let s = &m.snap;
     let list = s.models.as_deref().unwrap_or_default();
     let empty = match &s.models {
-        None => Some("Ollama に接続できません"),
-        Some(m) if m.is_empty() => Some("ロード中のモデルはありません"),
+        None => Some(tr("Ollama に接続できません", "Can't reach Ollama")),
+        Some(m) if m.is_empty() => Some(tr("ロード中のモデルはありません", "No models loaded")),
         _ => None,
     };
     div()
@@ -453,7 +457,7 @@ fn compact_model(m: &Model, unload: gpui::Stateful<gpui::Div>) -> impl IntoEleme
     let mut note: Vec<String> = m.context.map(|c| format!("ctx {}", tokens(c))).into_iter().collect();
     match m.activity {
         Activity::Busy(Some(rate)) => note.push(format!("{rate:.0} tok/s")),
-        Activity::Busy(None) => note.push("処理中".into()),
+        Activity::Busy(None) => note.push(tr("処理中", "working").into()),
         _ => {}
     }
     let ttl = match m.activity {
@@ -462,7 +466,7 @@ fn compact_model(m: &Model, unload: gpui::Stateful<gpui::Div>) -> impl IntoEleme
     };
     let mem = m.memory();
     // 実測できないときだけ、値の出どころを書く
-    let source = if m.measured.is_some() { "" } else { "（報告値）" };
+    let source = if m.measured.is_some() { "" } else { tr("（報告値）", " (reported)") };
     let indent = px(16.);
     div()
         .flex()
@@ -513,7 +517,7 @@ fn unload_button(m: &Monitor, monitor: &Entity<Monitor>, name: &str) -> gpui::St
         .border_color(rgb(pal().line))
         .text_size(px(11.))
         .text_color(rgb(if pending { pal().gray } else { pal().muted }))
-        .child(if pending { "解放中" } else { "解放" })
+        .child(if pending { tr("解放中", "Unloading") } else { tr("解放", "Unload") })
         .when(!pending, |d| {
             d.cursor_pointer()
                 .hover(|d| d.bg(rgb(pal().track)))
@@ -719,7 +723,7 @@ fn memory(s: &Snapshot) -> impl IntoElement {
             div()
                 .flex()
                 .justify_between()
-                .child(div().text_color(rgb(pal().muted)).child("システムメモリ"))
+                .child(div().text_color(rgb(pal().muted)).child(tr("システムメモリ", "System memory")))
                 .child(
                     div()
                         .font_weight(FontWeight::BOLD)
@@ -737,9 +741,9 @@ fn memory(s: &Snapshot) -> impl IntoElement {
                 .text_size(px(11.))
                 .text_color(rgb(pal().muted))
                 .child(legend(pal().cyan, format!("Ollama {:.1}GB", gib(ollama))))
-                .child(legend(pal().other, format!("その他 {:.1}GB", gib(other))))
+                .child(legend(pal().other, trf!("その他 {:.1}GB", "Other {:.1}GB", gib(other))))
                 .child(div().flex_1())
-                .child(format!("空き {:.1}GB", gib(s.mem_total.saturating_sub(s.mem_used)))),
+                .child(trf!("空き {:.1}GB", "Free {:.1}GB", gib(s.mem_total.saturating_sub(s.mem_used)))),
         )
 }
 
@@ -747,8 +751,8 @@ fn models(m: &Monitor, monitor: &Entity<Monitor>) -> impl IntoElement {
     let s = &m.snap;
     let list = s.models.as_deref().unwrap_or_default();
     let empty = match &s.models {
-        None => Some("Ollama に接続できません"),
-        Some(m) if m.is_empty() => Some("ロード中のモデルはありません"),
+        None => Some(tr("Ollama に接続できません", "Can't reach Ollama")),
+        Some(m) if m.is_empty() => Some(tr("ロード中のモデルはありません", "No models loaded")),
         _ => None,
     };
     div()
@@ -757,7 +761,7 @@ fn models(m: &Monitor, monitor: &Entity<Monitor>) -> impl IntoElement {
         .flex_1()
         .min_h_0()
         .gap(px(8.))
-        .child(div().text_color(rgb(pal().muted)).child(format!("ロード中モデル {}", list.len())))
+        .child(div().text_color(rgb(pal().muted)).child(trf!("ロード中モデル {}", "Loaded models {}", list.len())))
         .child(
             div()
                 .id("models")
@@ -774,18 +778,18 @@ fn models(m: &Monitor, monitor: &Entity<Monitor>) -> impl IntoElement {
 
 fn model_card(m: &Model, unload: gpui::Stateful<gpui::Div>) -> impl IntoElement {
     let (color, badge) = match m.activity {
-        Activity::Busy(Some(rate)) => (pal().green, format!("生成中 {rate:.0} tok/s")),
-        Activity::Busy(None) => (pal().green, "処理中".into()),
-        Activity::Idle => (pal().yellow, "待機中".into()),
-        Activity::Loaded => (pal().blue, "ロード済".into()),
+        Activity::Busy(Some(rate)) => (pal().green, trf!("生成中 {rate:.0} tok/s", "Generating {rate:.0} tok/s")),
+        Activity::Busy(None) => (pal().green, tr("処理中", "Working").into()),
+        Activity::Idle => (pal().yellow, tr("待機中", "Idle").into()),
+        Activity::Loaded => (pal().blue, tr("ロード済", "Loaded").into()),
     };
     let mem = m.memory();
-    let source = if m.measured.is_some() { "実測" } else { "Ollama報告値" };
+    let source = if m.measured.is_some() { tr("実測", "Measured") } else { tr("Ollama報告値", "Reported by Ollama") };
     let mut note = source.to_string();
     if m.size_vram == 0 {
-        note.push_str("（CPUで実行）");
+        note.push_str(tr("（CPUで実行）", " (on CPU)"));
     } else if m.size > m.size_vram {
-        note.push_str("（一部CPU）");
+        note.push_str(tr("（一部CPU）", " (partly CPU)"));
     }
     let mut meta = Vec::new();
     meta.extend(m.context.map(|c| format!("ctx {}", tokens(c))));
@@ -825,7 +829,7 @@ fn model_card(m: &Model, unload: gpui::Stateful<gpui::Div>) -> impl IntoElement 
                 )
                 .child(div().flex_1())
                 // VRAM と RAM を足した値だと分かるようにする
-                .child(div().flex_none().text_size(px(11.)).text_color(rgb(pal().muted)).child("合計"))
+                .child(div().flex_none().text_size(px(11.)).text_color(rgb(pal().muted)).child(tr("合計", "Total")))
                 .child(
                     div()
                         .flex_none()
@@ -869,10 +873,10 @@ fn tokens(n: u64) -> String {
 fn remaining(secs: i64) -> String {
     match secs {
         // keep_alive を無期限にすると、期限はずっと先になる
-        86_400.. => "常駐".into(),
-        3600.. => format!("残り {}時間{}分", secs / 3600, secs % 3600 / 60),
-        0.. => format!("残り {}:{:02}", secs / 60, secs % 60),
-        _ => "解放中".into(),
+        86_400.. => tr("常駐", "No expiry").into(),
+        3600.. => trf!("残り {}時間{}分", "{}h {}m left", secs / 3600, secs % 3600 / 60),
+        0.. => trf!("残り {}:{:02}", "{}:{:02} left", secs / 60, secs % 60),
+        _ => tr("解放中", "Unloading").into(),
     }
 }
 

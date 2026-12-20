@@ -64,10 +64,10 @@ pub fn start() -> (Tray, UnboundedSender<Cmd>, UnboundedReceiver<Cmd>) {
 
 fn build() -> Option<TrayIcon> {
     let menu = Menu::new();
-    let show = MenuItem::with_id("toggle", "表示 / 非表示", true, None);
-    let quit = MenuItem::with_id("quit", "終了", true, None);
-    let auto = CheckMenuItem::with_id("autostart", "ログイン時に起動", true, crate::autostart::enabled(), None);
-    let reset = MenuItem::with_id("reset", "位置をリセット", true, None);
+    let show = MenuItem::with_id("toggle", crate::i18n::tr("表示 / 非表示", "Show / Hide"), true, None);
+    let quit = MenuItem::with_id("quit", crate::i18n::tr("終了", "Quit"), true, None);
+    let auto = CheckMenuItem::with_id("autostart", crate::i18n::tr("ログイン時に起動", "Start at login"), true, crate::autostart::enabled(), None);
+    let reset = MenuItem::with_id("reset", crate::i18n::tr("位置をリセット", "Reset position"), true, None);
     menu.append_items(&[&show, &reset, &auto, &quit]).ok()?;
     let mut b = TrayIconBuilder::new()
         .with_menu(Box::new(menu))

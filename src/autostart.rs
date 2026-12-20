@@ -93,7 +93,7 @@ mod os {
     }
 
     pub fn set(name: &str, on: bool) -> Result<()> {
-        let file = file(name).ok_or_else(|| Error::new(ErrorKind::NotFound, "HOME がありません"))?;
+        let file = file(name).ok_or_else(|| Error::new(ErrorKind::NotFound, crate::i18n::tr("HOME がありません", "HOME is not set")))?;
         if !on {
             return match std::fs::remove_file(file) {
                 Err(e) if e.kind() != ErrorKind::NotFound => Err(e),

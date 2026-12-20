@@ -1,5 +1,6 @@
 //! ラリーモード: いまの状態を 1 つ選んで、Larry の絵と言葉にする
 
+use crate::i18n::tr;
 use std::sync::{Arc, LazyLock};
 
 use gpui::{Image, ImageFormat};
@@ -30,47 +31,47 @@ pub enum Pose {
 /// 複数が当てはまるときは、上のものほど優先する。unloaded はモデルが解放された直後
 pub fn choose(s: &Snapshot, unloaded: bool) -> (Pose, String) {
     let Some(models) = &s.models else {
-        let text = if s.host.is_empty() { "接続中…" } else { "Ollama に接続できません" };
+        let text = if s.host.is_empty() { tr("接続中…", "Connecting…") } else { tr("Ollama に接続できません", "Can't reach Ollama") };
         return (Pose::Offline, text.into());
     };
     let gpu = s.gpu.as_ref();
     if let Some(t) = gpu.and_then(|g| g.temp).filter(|t| *t >= GPU_HOT) {
-        return (Pose::Hot, format!("GPU が熱い ({t}°C)"));
+        return (Pose::Hot, trf!("GPU が熱い ({t}°C)", "GPU is hot ({t}°C)"));
     }
     if let Some(t) = s.cpu_temp.filter(|t| *t >= CPU_HOT) {
-        return (Pose::Hot, format!("CPU が熱い ({t:.0}°C)"));
+        return (Pose::Hot, trf!("CPU が熱い ({t:.0}°C)", "CPU is hot ({t:.0}°C)"));
     }
     let share = |used: u64, total: u64| if total == 0 { 0. } else { used as f64 / total as f64 };
     let vram = gpu.map_or(0., |g| share(g.vram_used, g.vram_total));
     let ram = share(s.mem_used, s.mem_total);
     if vram >= VRAM_FULL {
-        return (Pose::Memory, format!("VRAM が残りわずか ({:.0}%)", vram * 100.));
+        return (Pose::Memory, trf!("VRAM が残りわずか ({:.0}%)", "VRAM almost full ({:.0}%)", vram * 100.));
     }
     if ram >= RAM_FULL {
-        return (Pose::Memory, format!("メモリが残りわずか ({:.0}%)", ram * 100.));
+        return (Pose::Memory, trf!("メモリが残りわずか ({:.0}%)", "Memory almost full ({:.0}%)", ram * 100.));
     }
     if s.loading {
-        return (Pose::Loading, "モデルを読み込み中".into());
+        return (Pose::Loading, tr("モデルを読み込み中", "Loading a model").into());
     }
     if let Some(rate) = models.iter().find_map(|m| match m.activity {
         Activity::Busy(rate) => Some(rate),
         _ => None,
     }) {
-        let text = rate.map_or_else(|| "処理中".into(), |r| format!("生成中 ({r:.0} tok/s)"));
+        let text = rate.map_or_else(|| tr("処理中", "Working").into(), |r| trf!("生成中 ({r:.0} tok/s)", "Generating ({r:.0} tok/s)"));
         return (Pose::Generating, text);
     }
     if s.pulling {
-        return (Pose::Pulling, "モデルを取得中".into());
+        return (Pose::Pulling, tr("モデルを取得中", "Pulling a model").into());
     }
     if unloaded {
-        return (Pose::Unloading, "モデルを解放しました".into());
+        return (Pose::Unloading, tr("モデルを解放しました", "Model unloaded").into());
     }
     if models.is_empty() {
-        return (Pose::Idle, "ひと休み (モデルなし)".into());
+        return (Pose::Idle, tr("ひと休み (モデルなし)", "Resting (no models)").into());
     }
     let text = match gpu {
-        Some(_) if vram > 0. => format!("監視中 (VRAM {:.0}%)", vram * 100.),
-        _ => "監視中".into(),
+        Some(_) if vram > 0. => trf!("監視中 (VRAM {:.0}%)", "Watching (VRAM {:.0}%)", vram * 100.),
+        _ => tr("監視中", "Watching").into(),
     };
     (Pose::Watching, text)
 }

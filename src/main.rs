@@ -1,10 +1,12 @@
 //! Ollama と CPU / GPU / メモリを見る常駐モニター
 //!
 //! 起動すると画面の隅にポップオーバーを出し、トレイに残る。`--hidden` で出さずに常駐、
-//! `--pinned` で固定（他の窓に移っても閉じない）状態で始める。
+//! `--pinned` で固定（他の窓に移っても閉じない）状態で始める。`--lang=en` で表示の言語を指定する。
 
 #![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")]
 
+#[macro_use]
+mod i18n;
 mod autostart;
 mod gpu;
 mod gpu_procs;
