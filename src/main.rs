@@ -6,22 +6,23 @@
 #![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")]
 
 mod gpu;
+mod gpu_procs;
 mod ollama;
 mod sampler;
+mod settings;
 mod tray;
 mod ui;
+mod window;
 
 use std::time::{Duration, Instant};
 
 use futures::StreamExt;
 use gpui::{
     App, Bounds, Entity, Global, QuitMode, WindowBounds, WindowHandle, WindowKind, WindowOptions, point, prelude::*,
-    px, size,
+    px,
 };
 use gpui_platform::application;
 
-const WIDTH: f32 = 460.;
-const HEIGHT: f32 = 570.;
 /// 二重起動を防ぐために、このポートを握っておく
 const INSTANCE_PORT: u16 = 47_611;
 
@@ -70,7 +71,7 @@ fn open(cx: &mut App) {
         ..Default::default()
     };
     let opened = cx.open_window(options, |window, cx| {
-        round_corners(window);
+        window::round_corners(window);
         window.activate_window();
         cx.new(|cx| ui::Popover::new(monitor, window, cx))
     });
@@ -90,7 +91,8 @@ fn open(cx: &mut App) {
 
 /// トレイの近く。macOS はメニューバーが上なので右上、ほかは右下
 fn corner(cx: &App) -> Bounds<gpui::Pixels> {
-    let want = size(px(WIDTH), px(HEIGHT));
+    let m = cx.global::<Shell>().monitor.read(cx);
+    let want = window::wanted_size(m.compact, m.model_count());
     let Some(display) = cx.primary_display() else { return Bounds::centered(None, want, cx) };
     let area = display.visible_bounds();
     let margin = px(12.);
@@ -102,27 +104,6 @@ fn corner(cx: &App) -> Bounds<gpui::Pixels> {
     };
     Bounds::new(point(x, y), want)
 }
-
-#[cfg(windows)]
-fn round_corners(window: &gpui::Window) {
-    use raw_window_handle::{HasWindowHandle, RawWindowHandle};
-    use windows_sys::Win32::Graphics::Dwm::{DWMWA_WINDOW_CORNER_PREFERENCE, DWMWCP_ROUND, DwmSetWindowAttribute};
-    let Ok(handle) = HasWindowHandle::window_handle(window) else { return };
-    let RawWindowHandle::Win32(h) = handle.as_raw() else { return };
-    let preference = DWMWCP_ROUND;
-    // SAFETY: hwnd は開いたばかりの自分の窓。渡すのは値とその大きさ
-    unsafe {
-        DwmSetWindowAttribute(
-            h.hwnd.get() as _,
-            DWMWA_WINDOW_CORNER_PREFERENCE as u32,
-            (&raw const preference).cast(),
-            size_of_val(&preference) as u32,
-        );
-    }
-}
-
-#[cfg(not(windows))]
-fn round_corners(_: &gpui::Window) {}
 
 fn main() {
     let Ok(_instance) = std::net::TcpListener::bind(("127.0.0.1", INSTANCE_PORT)) else {
@@ -140,6 +121,7 @@ fn main() {
         let monitor = cx.new(|_| {
             let mut m = ui::Monitor::default();
             m.pinned = pinned;
+            m.compact = settings::Settings::load().compact;
             m
         });
         cx.set_global(Shell { monitor: monitor.clone(), window: None, opening: false, lost_focus: None });

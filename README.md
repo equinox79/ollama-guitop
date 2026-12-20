@@ -12,13 +12,16 @@ cargo run --release
 | `--hidden` | 開かずに常駐する |
 | `--pinned` | 固定した状態で開く (画面の「固定」ボタンと同じ) |
 
+画面の「詳細」「小型」で表示を切り替える。最後に使ったモードは OS の設定フォルダーの `ollama-guitop/settings.json` (Windows は `%APPDATA%`) に保存し、次の起動でも使う。小型は、ロード中のモデル数に合わせて高さが変わる。
+
 接続先は `OLLAMA_HOST` (既定は `127.0.0.1:11434`)。
 
 ## 表示する値の出どころ
 
 | 値 | 取得元 |
 |---|---|
-| ロード中モデル、VRAM / RAM の内訳、ctx、解放までの時間 | Ollama `/api/ps` |
+| ロード中モデル、ctx、解放までの時間 | Ollama `/api/ps` |
+| モデルごとの VRAM / RAM (実測) | `llama-server` プロセスの値。VRAM は Windows がパフォーマンスカウンター、Linux が NVML。測れないときは `/api/ps` の値 (Ollama の報告値。実際より小さいことがある) |
 | 生成中 / 待機中、tok/s | モデルごとの `llama-server` の `/slots` (同じマシンのときだけ) |
 | CPU、システムメモリ、Ollama の使用メモリ | `sysinfo` |
 | GPU、VRAM、温度、電力 | NVML。Linux の AMD は sysfs、macOS は `ioreg` |

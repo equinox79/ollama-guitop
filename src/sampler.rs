@@ -6,6 +6,7 @@ use futures::channel::mpsc::{UnboundedReceiver, unbounded};
 use sysinfo::{Components, ProcessRefreshKind, ProcessesToUpdate, System, UpdateKind};
 
 use crate::gpu::{Gpu, GpuStat};
+use crate::gpu_procs::GpuProcs;
 use crate::ollama::{Client, Model, Runner};
 
 pub const INTERVAL: Duration = Duration::from_secs(1);
@@ -33,6 +34,7 @@ pub fn start() -> UnboundedReceiver<Snapshot> {
             return;
         };
         let gpu = Gpu::new();
+        let mut gpu_procs = GpuProcs::new();
         let mut ollama = Client::new();
         sys.refresh_cpu_all();
         let cpu_name = short_cpu_name(sys.cpus().first().map(|c| c.brand()).unwrap_or(""));
@@ -48,6 +50,7 @@ pub fn start() -> UnboundedReceiver<Snapshot> {
             );
             components.refresh(false);
 
+            let gpu_memory = gpu_procs.sample();
             let mut mem_ollama = 0;
             let mut runners = Vec::new();
             for (pid, p) in sys.processes() {
@@ -59,7 +62,11 @@ pub fn start() -> UnboundedReceiver<Snapshot> {
                 if name.starts_with("ollama") || name.starts_with("llama-server") {
                     mem_ollama += p.memory();
                     let args: Vec<String> = p.cmd().iter().map(|a| a.to_string_lossy().into_owned()).collect();
-                    runners.extend(Runner::from_args(&args));
+                    runners.extend(Runner::from_args(&args).map(|r| Runner {
+                        ram: p.memory(),
+                        vram: gpu_memory.as_ref().map(|m| m.get(&pid.as_u32()).copied().unwrap_or(0)),
+                        ..r
+                    }));
                 }
             }
 

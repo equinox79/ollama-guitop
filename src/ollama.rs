@@ -24,6 +24,21 @@ pub struct Model {
     /// 解放までの秒数
     pub expires_in: Option<i64>,
     pub activity: Activity,
+    /// 実行プロセスを測った値。測れないときは None
+    pub measured: Option<Memory>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Memory {
+    pub vram: u64,
+    pub ram: u64,
+}
+
+impl Model {
+    /// 表示するメモリ量。実測できなければ Ollama の報告値
+    pub fn memory(&self) -> Memory {
+        self.measured.unwrap_or(Memory { vram: self.size_vram, ram: self.size.saturating_sub(self.size_vram) })
+    }
 }
 
 /// ローカルで動いている llama-server（コマンドラインから分かる分）
@@ -32,12 +47,15 @@ pub struct Runner {
     /// --model に渡されたファイル名（sha256-…）
     pub blob: String,
     pub port: u16,
+    pub ram: u64,
+    /// GPU 専用メモリ。この環境で測れなければ None
+    pub vram: Option<u64>,
 }
 
 impl Runner {
     pub fn from_args(args: &[String]) -> Option<Self> {
         let after = |flag: &str| args.iter().position(|a| a == flag).and_then(|i| args.get(i + 1));
-        Some(Self { blob: file_name(after("--model")?).to_string(), port: after("--port")?.parse().ok()? })
+        Some(Self { blob: file_name(after("--model")?).to_string(), port: after("--port")?.parse().ok()?, ram: 0, vram: None })
     }
 }
 
@@ -124,13 +142,14 @@ impl Client {
                 let blobs = self.blobs_of(&m.name);
                 runners.iter().find(|r| blobs.contains(&r.blob)).cloned()
             };
+            let measured = runner.as_ref().and_then(|r| Some(Memory { vram: r.vram?, ram: r.ram }));
             let activity = runner.map(|r| self.activity(r.port)).unwrap_or(Activity::Loaded);
             let expires_in = m
                 .expires_at
                 .as_deref()
                 .and_then(|s| chrono::DateTime::parse_from_rfc3339(s).ok())
                 .map(|t| (t.with_timezone(&chrono::Utc) - now).num_seconds());
-            out.push(Model { name: m.name, size: m.size, size_vram: m.size_vram, context: m.context_length, expires_in, activity });
+            out.push(Model { name: m.name, size: m.size, size_vram: m.size_vram, context: m.context_length, expires_in, activity, measured });
         }
         Some(out)
     }

@@ -5,12 +5,14 @@ use std::f32::consts::TAU;
 
 use gpui::{
     Background, Context, Entity, FontWeight, LineCap, LineJoin, MouseButton, PathBuilder, PathStyle, Pixels, Point,
-    SharedString, StrokeOptions, Window, WindowControlArea, canvas, div, linear_color_stop, linear_gradient, point,
+    SharedString, Size, StrokeOptions, Window, WindowControlArea, canvas, div, linear_color_stop, linear_gradient, point,
     prelude::*, px, relative, rgb, rgba,
 };
 
-use crate::ollama::{Activity, Model};
+use crate::ollama::{Activity, Memory, Model};
 use crate::sampler::Snapshot;
+use crate::settings::Settings;
+use crate::window::{COMPACT_GAP, COMPACT_MODEL, fit, wanted_size};
 
 const HISTORY: usize = 60;
 
@@ -36,9 +38,14 @@ pub struct Monitor {
     vram: VecDeque<f32>,
     /// 固定中は、他の窓を触っても閉じない
     pub pinned: bool,
+    pub compact: bool,
 }
 
 impl Monitor {
+    pub fn model_count(&self) -> usize {
+        self.snap.models.as_ref().map_or(0, Vec::len)
+    }
+
     pub fn push(&mut self, snap: Snapshot) {
         let mut add = |h: fn(&mut Self) -> &mut VecDeque<f32>, v: f32| {
             let h = h(self);
@@ -59,6 +66,8 @@ impl Monitor {
 pub struct Popover {
     monitor: Entity<Monitor>,
     was_active: bool,
+    /// 最後に窓へ指定した大きさ
+    size: Size<Pixels>,
 }
 
 impl Popover {
@@ -74,15 +83,40 @@ impl Popover {
             }
         })
         .detach();
-        Self { monitor, was_active: false }
+        let m = monitor.read(cx);
+        let size = wanted_size(m.compact, m.model_count());
+        Self { monitor, was_active: false, size }
     }
 }
 
 impl Render for Popover {
-    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let m = self.monitor.read(cx);
+        let (compact, wanted) = (m.compact, wanted_size(m.compact, m.model_count()));
+        if wanted != self.size {
+            self.size = wanted;
+            fit(window, wanted, cx);
+        }
         let header = self.header(cx);
+        let root = div()
+            .size_full()
+            .flex()
+            .flex_col()
+            .bg(rgb(BG))
+            .text_color(rgb(TEXT))
+            .text_size(px(12.))
+            .when(cfg!(windows), |d| d.font_family("Segoe UI"));
         let m = self.monitor.read(cx);
         let s = &m.snap;
+        if compact {
+            return root
+                .gap(px(COMPACT_GAP))
+                .p(px(12.))
+                .child(header)
+                .child(compact_meters(s))
+                .child(div().flex_none().h(px(1.)).bg(rgb(LINE)))
+                .child(compact_models(s));
+        }
         let gpu = s.gpu.as_ref();
 
         let cpu_sub = match s.cpu_temp {
@@ -104,16 +138,8 @@ impl Render for Popover {
             None => "—".into(),
         };
 
-        div()
-            .size_full()
-            .flex()
-            .flex_col()
-            .gap(px(10.))
+        root.gap(px(10.))
             .p(px(14.))
-            .bg(rgb(BG))
-            .text_color(rgb(TEXT))
-            .text_size(px(12.))
-            .when(cfg!(windows), |d| d.font_family("Segoe UI"))
             .child(header)
             .child(
                 div()
@@ -137,7 +163,7 @@ impl Render for Popover {
                     .justify_between()
                     .text_size(px(11.))
                     .text_color(rgb(GRAY))
-                    .child("更新 1秒間隔")
+                    .child(format!("{} · 更新 1秒間隔", s.host))
                     .child("トレイ常駐 · クリックで開閉"),
             )
     }
@@ -147,11 +173,11 @@ impl Popover {
     fn header(&self, cx: &mut Context<Self>) -> gpui::Div {
         let m = self.monitor.read(cx);
         let online = m.snap.models.is_some();
-        let pinned = m.pinned;
+        let (pinned, compact) = (m.pinned, m.compact);
         let status = if m.snap.host.is_empty() {
             "接続中…".to_string()
         } else {
-            format!("{} · {}", if online { "稼働中" } else { "停止中" }, m.snap.host)
+            String::from(if online { "稼働中" } else { "停止中" })
         };
         let button = |id: &'static str, label: &'static str, on: bool| {
             div()
@@ -163,14 +189,60 @@ impl Popover {
                 .when(on, |d| d.bg(rgba(0x4b8dff26)))
                 .cursor_pointer()
                 .hover(|d| d.bg(rgb(TRACK)))
-                // ドラッグ用の領域の上にあるので、押下をここで止める
                 .occlude()
                 .child(label)
         };
+        let mode = |id: &'static str, label: &'static str, value: bool| {
+            div()
+                .id(id)
+                .px(px(8.))
+                .py(px(1.))
+                .rounded(px(6.))
+                .text_color(rgb(if compact == value { 0xffffff } else { MUTED }))
+                .when(compact == value, |d| d.bg(rgb(BLUE)))
+                .cursor_pointer()
+                .child(label)
+                .on_click(cx.listener(move |this, _, _, cx| this.set_compact(value, cx)))
+        };
+        let modes = div()
+            .flex()
+            .flex_none()
+            .gap(px(2.))
+            .p(px(2.))
+            .rounded(px(8.))
+            .bg(rgb(TRACK))
+            .child(mode("detail", "詳細", false))
+            .child(mode("compact", "小型", true));
+        let title = if compact {
+            // 小型では、稼働状態を見出しの代わりにする
+            div().flex().items_center().gap(px(8.)).child(dot(if online { GREEN } else { RED })).child(
+                div().text_color(rgb(MUTED)).text_size(px(13.)).child(format!("Ollama {status}")),
+            )
+        } else {
+            div()
+                .flex()
+                .items_center()
+                .gap(px(8.))
+                .child(
+                    div()
+                        .size(px(26.))
+                        .flex()
+                        .items_center()
+                        .justify_center()
+                        .rounded(px(8.))
+                        .bg(gradient(90., BLUE, 0x7c5cff))
+                        .font_weight(FontWeight::BOLD)
+                        .text_size(px(15.))
+                        .child("O"),
+                )
+                .child(div().text_size(px(15.)).font_weight(FontWeight::BOLD).child("Ollama Monitor"))
+        };
         div()
             .flex()
+            .flex_none()
+            .h(px(28.))
             .items_center()
-            .gap(px(8.))
+            .gap(px(6.))
             .child(
                 div()
                     .flex()
@@ -179,22 +251,12 @@ impl Popover {
                     .gap(px(8.))
                     .window_control_area(WindowControlArea::Drag)
                     .on_mouse_down(MouseButton::Left, |_, window, _| window.start_window_move())
-                    .child(
-                        div()
-                            .size(px(26.))
-                            .flex()
-                            .items_center()
-                            .justify_center()
-                            .rounded(px(8.))
-                            .bg(gradient(90., BLUE, 0x7c5cff))
-                            .font_weight(FontWeight::BOLD)
-                            .text_size(px(15.))
-                            .child("O"),
-                    )
-                    .child(div().text_size(px(15.)).font_weight(FontWeight::BOLD).child("Ollama Monitor")),
+                    .child(title),
             )
-            .child(dot(if online { GREEN } else { RED }))
-            .child(div().text_color(rgb(MUTED)).child(status))
+            .when(!compact, |d| {
+                d.child(dot(if online { GREEN } else { RED })).child(div().text_color(rgb(MUTED)).child(status.clone()))
+            })
+            .child(modes)
             .child(button("pin", "固定", pinned).on_click(cx.listener(|this, _, _, cx| {
                 this.monitor.update(cx, |m, cx| {
                     m.pinned = !m.pinned;
@@ -202,6 +264,135 @@ impl Popover {
                 })
             })))
             .child(button("close", "✕", false).on_click(|_, window, _| window.remove_window()))
+    }
+    fn set_compact(&mut self, compact: bool, cx: &mut Context<Self>) {
+        self.monitor.update(cx, |m, cx| {
+            if m.compact != compact {
+                m.compact = compact;
+                Settings { compact }.save();
+                cx.notify();
+            }
+        })
+    }
+}
+
+/// 小型モードの CPU・GPU・VRAM・RAM
+fn compact_meters(s: &Snapshot) -> impl IntoElement {
+    let row = |label: &'static str, bar: gpui::Div, value: String| {
+        div()
+            .flex()
+            .items_center()
+            .h(px(18.))
+            .child(div().w(px(46.)).text_color(rgb(MUTED)).child(label))
+            .child(div().flex_1().child(bar))
+            .child(div().w(px(48.)).flex().justify_end().text_size(px(13.)).font_weight(FontWeight::BOLD).child(value))
+    };
+    let one = |share: f32, color: u32| bar(&[(share, rgb(color).into())]).h(px(6.));
+    let gpu = s.gpu.as_ref();
+    let vram_share = gpu.map_or(0., |g| ratio(g.vram_used, g.vram_total));
+    let ollama = s.mem_ollama.min(s.mem_used);
+    let ram = bar(&[
+        (ratio(ollama, s.mem_total), gradient(90., BLUE, 0x7c5cff)),
+        (ratio(s.mem_used - ollama, s.mem_total), rgb(0x3b4358).into()),
+    ])
+    .h(px(6.));
+    div()
+        .flex()
+        .flex_col()
+        .flex_none()
+        .gap(px(6.))
+        .child(row("CPU", one(s.cpu / 100., BLUE), format!("{:.0}%", s.cpu)))
+        .child(row(
+            "GPU",
+            one(gpu.map_or(0., |g| g.util / 100.), GREEN),
+            gpu.map_or("—".into(), |g| format!("{:.0}%", g.util)),
+        ))
+        .child(row("VRAM", one(vram_share, PURPLE), gpu.map_or("—".into(), |g| format!("{:.1}G", gib(g.vram_used)))))
+        .child(row("RAM", ram, format!("{:.0}G", gib(s.mem_used))))
+}
+
+fn compact_models(s: &Snapshot) -> impl IntoElement {
+    let list = s.models.as_deref().unwrap_or_default();
+    let empty = match &s.models {
+        None => Some("Ollama に接続できません"),
+        Some(m) if m.is_empty() => Some("ロード中のモデルはありません"),
+        _ => None,
+    };
+    div()
+        .id("compact-models")
+        .flex()
+        .flex_col()
+        .flex_1()
+        .min_h_0()
+        .gap(px(COMPACT_GAP))
+        .overflow_y_scroll()
+        .children(list.iter().map(compact_model))
+        .children(empty.map(|text| {
+            div().flex().flex_none().h(px(COMPACT_MODEL)).items_center().justify_center().text_color(rgb(GRAY)).child(text)
+        }))
+}
+
+fn compact_model(m: &Model) -> impl IntoElement {
+    let color = match m.activity {
+        Activity::Busy(_) => GREEN,
+        Activity::Idle => YELLOW,
+        Activity::Loaded => BLUE,
+    };
+    let mut note: Vec<String> = m.context.map(|c| format!("ctx {}", tokens(c))).into_iter().collect();
+    match m.activity {
+        Activity::Busy(Some(rate)) => note.push(format!("{rate:.0} tok/s")),
+        Activity::Busy(None) => note.push("処理中".into()),
+        _ => {}
+    }
+    let ttl = match m.activity {
+        Activity::Busy(_) => None,
+        _ => m.expires_in.map(remaining),
+    };
+    let mem = m.memory();
+    // 実測できないときだけ、値の出どころを書く
+    let source = if m.measured.is_some() { "" } else { "（報告値）" };
+    let indent = px(16.);
+    div()
+        .flex()
+        .flex_col()
+        .flex_none()
+        .h(px(COMPACT_MODEL))
+        .justify_between()
+        .child(
+            div()
+                .flex()
+                .items_center()
+                .gap(px(8.))
+                .child(dot(color))
+                .child(div().min_w_0().truncate().text_size(px(13.)).font_weight(FontWeight::BOLD).child(m.name.clone()))
+                .child(div().flex_none().text_size(px(11.)).text_color(rgb(MUTED)).child(note.join(" · ")))
+                .child(div().flex_1())
+                .child(div().flex_none().font_weight(FontWeight::BOLD).child(format!("{:.1} GB", gib(mem.vram + mem.ram)))),
+        )
+        .child(div().pl(indent).child(bar(&model_parts(m)).h(px(6.))))
+        .child(
+            div()
+                .flex()
+                .justify_between()
+                .pl(indent)
+                .text_size(px(11.))
+                .text_color(rgb(MUTED))
+                .child(format!("VRAM {:.1}G　RAM {:.1}G{source}", gib(mem.vram), gib(mem.ram)))
+                .children(ttl),
+        )
+}
+
+/// モデルのメモリの内訳。VRAM に全く載っていなければ灰色
+fn model_parts(m: &Model) -> Vec<(f32, Background)> {
+    let Memory { vram, ram } = m.memory();
+    let total = vram + ram;
+    // CPU で実行しているかは、Ollama の配置の報告で判断する（実測には CUDA の初期化分が少し乗る）
+    if m.size_vram == 0 {
+        vec![(1., rgb(GRAY).into())]
+    } else if ram == 0 {
+        vec![(1., gradient(90., GREEN, BLUE))]
+    } else {
+        vec![(ratio(vram, total), gradient(90., GREEN, BLUE)), (ratio(ram, total), rgb(PURPLE).into())]
     }
 }
 
@@ -427,18 +618,12 @@ fn model_card(m: &Model) -> impl IntoElement {
         Activity::Idle => (YELLOW, "待機中".into()),
         Activity::Loaded => (BLUE, "ロード済".into()),
     };
-    let ram = m.size.saturating_sub(m.size_vram);
-    let parts: Vec<(f32, Background)> = if m.size_vram == 0 {
-        vec![(1., rgb(GRAY).into())]
-    } else if ram == 0 {
-        vec![(1., gradient(90., GREEN, BLUE))]
-    } else {
-        vec![(ratio(m.size_vram, m.size), gradient(90., GREEN, BLUE)), (ratio(ram, m.size), rgb(PURPLE).into())]
-    };
-    let mut place = format!("VRAM {:.1}GB　RAM {:.1}GB", gib(m.size_vram), gib(ram));
+    let mem = m.memory();
+    let source = if m.measured.is_some() { "実測" } else { "Ollama報告値" };
+    let mut place = format!("VRAM {:.1}GB　RAM {:.1}GB · {source}", gib(mem.vram), gib(mem.ram));
     if m.size_vram == 0 {
         place.push_str("（CPUで実行）");
-    } else if ram > 0 {
+    } else if m.size > m.size_vram {
         place.push_str("（一部CPU）");
     }
     let mut meta = Vec::new();
@@ -483,10 +668,10 @@ fn model_card(m: &Model) -> impl IntoElement {
                         .flex_none()
                         .text_size(px(15.))
                         .font_weight(FontWeight::BOLD)
-                        .child(format!("{:.1} GB", gib(m.size))),
+                        .child(format!("{:.1} GB", gib(mem.vram + mem.ram))),
                 ),
         )
-        .child(bar(&parts))
+        .child(bar(&model_parts(m)))
         .child(
             div()
                 .flex()
