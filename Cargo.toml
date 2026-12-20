@@ -1,6 +1,7 @@
 [package]
 name = "ollama-watchtower"
 version = "0.1.0"
+license = "MIT"
 edition = "2024"
 description = "Ollama と CPU / GPU / メモリを見る常駐モニター (GPUI)"
 

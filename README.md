@@ -71,3 +71,7 @@ cargo run --release
 - GitHub Actions ([build.yml](.github/workflows/build.yml)) が Windows / macOS / Linux でビルドとテストをする
 - Linux のビルドに必要なパッケージは、build.yml の `Linux packages` を参照
 - CPU 温度は、Windows では取得できないことが多い (取れないときは出さない)
+
+## ライセンス
+
+[MIT](LICENSE)
