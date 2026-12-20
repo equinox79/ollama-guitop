@@ -85,6 +85,9 @@ $g = [System.Drawing.Graphics]::FromImage($tower)
 $g.InterpolationMode = 'HighQualityBicubic'
 $g.Clear([System.Drawing.Color]::White)
 $g.DrawImage($art, [System.Drawing.Rectangle]::new(0, 0, $towerW, $towerH), [System.Drawing.Rectangle]::new(460, 230, 1140, 1650), 'Pixel')
-$tower.Save((Join-Path $img 'watchtower.png'), [System.Drawing.Imaging.ImageFormat]::Png)
+$jpeg = [System.Drawing.Imaging.ImageCodecInfo]::GetImageEncoders() | Where-Object MimeType -eq 'image/jpeg'
+$quality = [System.Drawing.Imaging.EncoderParameters]::new(1)
+$quality.Param[0] = [System.Drawing.Imaging.EncoderParameter]::new([System.Drawing.Imaging.Encoder]::Quality, [long]85)
+$tower.Save((Join-Path $img 'watchtower.jpg'), $jpeg, $quality)
 $g.Dispose(); $tower.Dispose(); $art.Dispose(); $icon.Dispose(); $logo.Dispose()
 "done"

@@ -2,50 +2,13 @@
 
 ![ollama-watchtower: 見張り台から双眼鏡で見張るラマ](assets/banner.png)
 
-Ollama と CPU / GPU / メモリを見る常駐モニター (Rust + GPUI)。見張り番のラマ、Larry がマスコット。リポジトリ名の `ollama-guitop` は開発初期の名前で、アプリ名は `ollama-watchtower`。
+**そのモデル、GPU に載っていますか？** Ollama のモデルごとの VRAM と RAM の使用量、生成の速さ、CPU / GPU / メモリを、トレイからすぐ確認できる無料の常駐モニター。見張り番のラマ、Larry がマスコット。
 
-**English:** ollama-watchtower is a small tray monitor for [Ollama](https://ollama.com), written in Rust with GPUI. It shows CPU, GPU, VRAM and system memory, plus the memory use and activity of each loaded model. The UI is currently in Japanese only. It has been run on Windows 11 with an NVIDIA GPU; macOS and Linux builds are provided but untested on real machines. Unofficial project, not affiliated with Ollama.
+Rust と GPUI で作っている。リポジトリ名の `ollama-guitop` は開発初期の名前で、アプリ名は `ollama-watchtower`。
 
-**[紹介ページ](https://equinox79.github.io/ollama-guitop/)** · **[ダウンロード](https://github.com/equinox79/ollama-guitop/releases/latest)**
+**English:** ollama-watchtower is a small tray monitor for [Ollama](https://ollama.com), written in Rust with GPUI. It shows CPU, GPU, VRAM and system memory, plus the memory use and activity of each loaded model. The UI is currently in Japanese only. It has been run on Windows 11 with an NVIDIA GPU (on Windows, GPU readings are NVIDIA only); macOS and Linux builds are provided but untested on real machines. Unofficial project, not affiliated with Ollama.
 
-## 必要なもの
-
-- 起動中の [Ollama](https://ollama.com)
-- ソースからビルドする場合は Rust ([rustup](https://rustup.rs))。バージョンは `rust-toolchain.toml` により自動で選ばれる。Linux では、[build.yml](.github/workflows/build.yml) の `Linux packages` にあるパッケージも必要
-
-## ダウンロードと起動
-
-[最新のリリース](https://github.com/equinox79/ollama-guitop/releases/latest) から、OS に合ったファイルをダウンロードして展開し、実行ファイルを起動する。
-
-| OS | ファイル | 実行ファイル | 動作確認 |
-|---|---|---|---|
-| Windows (x64) | `ollama-watchtower-<版>-windows-x64.zip` | `ollama-watchtower.exe` | Windows 11 + NVIDIA の GPU で確認 |
-| macOS (Apple Silicon) | `ollama-watchtower-<版>-macos-arm64.tar.gz` | `ollama-watchtower` | 実機では未確認 |
-| Linux (x64) | `ollama-watchtower-<版>-linux-x64.tar.gz` | `ollama-watchtower` | 実機では未確認 |
-
-実行ファイルにはコード署名がないため、初回に OS の警告が出ることがある。
-
-- **Windows:** 「Windows によって PC が保護されました」と出たら、「詳細情報」→「実行」で起動する。
-- **macOS:** 開けないと表示されたら、「システム設定」→「プライバシーとセキュリティ」の「このまま開く」を使う (実機では未確認)。
-- **Linux:** GTK 3、libayatana-appindicator3、libxdo などの実行時ライブラリが必要 (実機では未確認)。
-
-ファイルが配布元と同じことは、同じリリースの `SHA256SUMS.txt` と SHA-256 を比べて確かめられる。Windows では次のコマンドで値を表示する。
-
-```powershell
-Get-FileHash .\ollama-watchtower-*-windows-x64.zip -Algorithm SHA256
-```
-
-ソースから動かす場合は次のとおり。
-
-```powershell
-cargo run --release
-```
-
-| 引数 | 動作 |
-|---|---|
-| (なし) | ポップオーバーを開いて常駐する。他の窓に移ると閉じ、トレイから開き直す。常駐中にもう一度起動しても開く |
-| `--hidden` | 開かずに常駐する |
-| `--pinned` | 固定した状態で開く (画面の「固定」ボタンと同じ) |
+**[紹介ページ](https://equinox79.github.io/ollama-guitop/)** · **[ダウンロード](https://github.com/equinox79/ollama-guitop/releases/latest)** · **[変更履歴](https://github.com/equinox79/ollama-guitop/releases)**
 
 ## 画面
 
@@ -53,19 +16,56 @@ cargo run --release
 |---|---|
 | <img src="docs/img/detail.png" width="360" alt="詳細モード"> | <img src="docs/img/compact.png" width="300" alt="小型モード"> |
 
-画面の「詳細」「小型」「ラリー」で表示を切り替える (小型の見出しでは、ラリーは Larry の絵のボタン)。小型は、ロード中のモデル数に合わせて高さが変わる。
+![ラリーモード](docs/img/larry-mode.png)
 
-バーの色は、紫が VRAM、水色が RAM (システムメモリのバーでは Ollama の分)、灰色がその他。緑と黄はモデルの状態 (生成中・待機中)。詳細モードのモデルの「合計」は、VRAM と RAM を足した値。
+## 動作する環境
 
-見出しの ☀ / ☾ で、ライトとダークを切り替える (一度も押さなければ OS の設定に合わせる)。
+| OS | GPU の表示 | 動作確認 |
+|---|---|---|
+| Windows (x64) | NVIDIA のみ | Windows 11 + NVIDIA の GPU で確認 |
+| macOS (Apple Silicon) | 内蔵 GPU | ビルドとテストのみ。実機では未確認 |
+| Linux (x64) | NVIDIA、AMD | ビルドとテストのみ。実機では未確認 |
+
+- 起動中の [Ollama](https://ollama.com/download) が必要。
+- Windows の AMD や Intel の GPU では、GPU の使用率、温度、VRAM の合計は表示されない。CPU、システムメモリ、ロード中のモデルは表示する。
+
+## 導入と起動
+
+[最新のリリース](https://github.com/equinox79/ollama-guitop/releases/latest) から、OS に合ったファイルをダウンロードして展開し、実行ファイルを起動する。
+
+| OS | ファイル | 実行ファイル |
+|---|---|---|
+| Windows | `ollama-watchtower-<版>-windows-x64.zip` | `ollama-watchtower.exe` |
+| macOS | `ollama-watchtower-<版>-macos-arm64.tar.gz` | `ollama-watchtower` |
+| Linux | `ollama-watchtower-<版>-linux-x64.tar.gz` | `ollama-watchtower` |
+
+起動すると、画面の隅に窓が開き、トレイ (macOS はメニューバー) に常駐する。Windows では、アイコンがタスクバーの `^` の中に隠れていることがある。
+
+実行ファイルにはコード署名がないため、初回に OS の警告が出ることがある。
+
+- **Windows:** 「Windows によって PC が保護されました」と出たら、「詳細情報」→「実行」で起動する。
+- **macOS:** 開けないと表示されたら、「システム設定」→「プライバシーとセキュリティ」の「このまま開く」を使う (実機では未確認)。
+- **Linux:** GTK 3、libayatana-appindicator3、libxdo などの実行時ライブラリが必要 (実機では未確認)。
+
+ダウンロードしたファイルが壊れていないかは、同じリリースの `SHA256SUMS.txt` と SHA-256 を比べて確かめる。分かるのは、リリースに載っている値と一致するかどうかまで。Windows では次のコマンドで値を表示する。
+
+```powershell
+Get-FileHash .\ollama-watchtower-*-windows-x64.zip -Algorithm SHA256
+```
+
+## 使い方
+
+- **開閉:** トレイのアイコンをクリックするか、右クリックのメニューの「表示 / 非表示」を選ぶ (Linux ではクリックが効かないことが多いので、メニューを使う)。窓は、他の窓に移ると閉じる。「固定」を押すと開いたままになる。常駐中にもう一度起動しても開く。
+- **終了:** トレイのメニューの「終了」。
+- **表示の切り替え:** 画面の「詳細」「小型」「ラリー」(小型の見出しでは、ラリーは Larry の絵のボタン)。小型は、ロード中のモデル数に合わせて高さが変わる。
+- **バーの色:** 紫が VRAM、水色が RAM (システムメモリのバーでは Ollama の分)、灰色がその他。緑と黄はモデルの状態 (生成中・待機中)。詳細モードのモデルの「合計」は、VRAM と RAM を足した値。
+- **ライトとダーク:** 見出しの ☀ / ☾ で切り替える (一度も押さなければ OS の設定に合わせる)。
+- **自動起動:** トレイのメニューの「ログイン時に起動」で切り替える。登録するのはその時点の実行ファイルの場所なので、移動したら切り替え直す。
+- **窓の位置:** 見出しをドラッグして動かせる。保存した位置のモニターが無いときは、主画面の隅に出す。トレイの「位置をリセット」で戻せる。Linux の Wayland では、アプリから窓の位置を指定できない。
 
 ### ラリーモード
 
-見出しの「ラリー」を選ぶと、見張り番の Larry が今の状態を絵で知らせる。
-
-![ラリーモード](docs/img/larry-mode.png)
-
-複数が当てはまるときは、上の行を優先する。
+見張り番の Larry が、今の状態を絵で知らせる。複数が当てはまるときは、上の行を優先する。
 
 | 状態 | 条件 |
 |---|---|
@@ -79,7 +79,17 @@ cargo run --release
 | 監視中 | モデルがロードされて待機中 |
 | ひと休み | ロード中のモデルがない |
 
-## 設定
+### 起動時の引数
+
+| 引数 | 動作 |
+|---|---|
+| (なし) | 窓を開いて常駐する |
+| `--hidden` | 開かずに常駐する (自動起動はこれを使う) |
+| `--pinned` | 固定した状態で開く |
+
+### 接続先と設定ファイル
+
+接続先は `OLLAMA_HOST` (既定は `127.0.0.1:11434`)。別のマシンを指定しても、**CPU、GPU、システムメモリは、このアプリを動かしている PC の値**になる。
 
 最後に使ったモード、配色、窓の位置は `settings.json` に保存し、次の起動でも使う。
 
@@ -89,9 +99,15 @@ cargo run --release
 | macOS | `~/Library/Application Support/ollama-watchtower/settings.json` |
 | Linux | `$XDG_CONFIG_HOME/ollama-watchtower/settings.json` (未設定なら `~/.config/ollama-watchtower/settings.json`) |
 
-- **自動起動:** トレイのメニューの「ログイン時に起動」で切り替える (起動時は `--hidden`)。登録するのはその時点の実行ファイルの場所なので、移動したら切り替え直す。
-- **窓の位置:** 見出しをドラッグして動かせる。保存した位置のモニターが無いときは、主画面の隅に出す。トレイの「位置をリセット」で戻せる。Linux の Wayland では、アプリから窓の位置を指定できない。
-- **接続先:** `OLLAMA_HOST` (既定は `127.0.0.1:11434`)。
+### 削除
+
+1. トレイのメニューで「ログイン時に起動」をオフにして、「終了」する。
+2. 展開したファイルを削除する。
+3. 上の表の `ollama-watchtower` フォルダーを削除する。
+
+## 通信
+
+アプリが接続するのは、指定した Ollama だけ。ほかに、二重起動を防ぐために `127.0.0.1:47611` で待ち受ける (手元の PC の中だけ)。
 
 ## 表示する値の出どころ
 
@@ -103,15 +119,40 @@ cargo run --release
 | CPU、システムメモリ、Ollama の使用メモリ | `sysinfo` |
 | GPU、VRAM、温度、電力 | NVML。Linux の AMD は sysfs、macOS は `ioreg` |
 
-`/slots` は Ollama の公開 API ではないので、Ollama の更新で取れなくなることがある。その場合の表示は「ロード済」。
+`/slots` は Ollama の公開 API ではないので、Ollama の更新で取れなくなることがある。その場合の表示は「ロード済」。CPU 温度は、Windows では取得できないことが多い (取れないときは出さない)。
 
-## 対応状況
+## 開発
 
-動作を確認したのは Windows 11 + NVIDIA のみ。macOS と Linux は、CI でのビルドとテストは通っているが、実機では未確認。
+[rustup](https://rustup.rs) を入れる。Rust のバージョンは `rust-toolchain.toml` により自動で選ばれる。Linux では、[build.yml](.github/workflows/build.yml) の `Linux packages` にあるパッケージも必要。
 
-- GitHub Actions ([build.yml](.github/workflows/build.yml)) が Windows / macOS / Linux でビルドとテストをする
-- CPU 温度は、Windows では取得できないことが多い (取れないときは出さない)
+```powershell
+git clone https://github.com/equinox79/ollama-guitop.git
+```
+
+```powershell
+cd ollama-guitop
+```
+
+```powershell
+cargo run --release
+```
+
+テストは次のコマンドで実行する。
+
+```powershell
+cargo test --release --locked
+```
+
+| 場所 | 内容 |
+|---|---|
+| `src/main.rs`、`src/window.rs`、`src/tray.rs` | 起動、窓の配置、トレイ |
+| `src/ui.rs`、`src/theme.rs`、`src/larry.rs` | 画面、配色、ラリーの状態の選び方 |
+| `src/sampler.rs`、`src/ollama.rs`、`src/gpu.rs`、`src/gpu_procs.rs` | 値の取得 |
+| `src/settings.rs`、`src/autostart.rs` | 設定の保存、自動起動 |
+| `assets/`、`docs/` | 画像、紹介ページ |
+
+GitHub Actions ([build.yml](.github/workflows/build.yml)) が Windows / macOS / Linux でビルドとテストをする。`Cargo.toml` の版と同じ名前のタグ (`v0.1.1` など) を push すると、リリースを作る。
 
 ## ライセンス
 
-[MIT](LICENSE)
+[MIT](LICENSE)。配布ファイルには、依存ライブラリのライセンスを集めた `THIRD-PARTY-LICENSES.txt` も入れている。
