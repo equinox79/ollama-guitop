@@ -55,6 +55,8 @@
 
 <div class="wrap">
   <nav><img src="img/icon.png" alt=""> ollama-watchtower
+    <span class="links"><a href="#larry">ラリーモード</a><a href="https://github.com/equinox79/ollama-guitop/releases/latest">ダウンロード</a><a href="https://github.com/equinox79/ollama-guitop#readme">README</a></span>
+  </nav>
   <header class="hero">
     <div>
       <img class="logo" src="img/logo.png" alt="ollama-watchtower のロゴ。双眼鏡をのぞく Larry">
@@ -160,11 +162,13 @@
 <section class="soft" id="start">
   <div class="wrap">
     <h2>使い始める</h2>
-    <p>いまはソースからのビルドで使います。Rust (rustup) と、起動中の Ollama が必要です。
-      必要な Rust のバージョンは <code>rust-toolchain.toml</code> により自動で選ばれます。</p>
+    <p><a class="button" href="https://github.com/equinox79/ollama-guitop/releases/latest">最新版をダウンロード</a></p>
+    <p>起動中の Ollama が必要です。展開して、実行ファイルを起動してください。署名はしていないため、OS が警告を出すことがあります。</p>
+    <p>ソースからビルドする場合は、Rust (rustup) を入れて次を実行します。必要な Rust のバージョンは <code>rust-toolchain.toml</code> により自動で選ばれます。</p>
     <pre><code>cargo run --release</code></pre>
-    <p>詳しい使い方は <a href="https://github.com/equinox79/ollama-guitop#readme">README</a> にあります (リポジトリは非公開のため、権限のある人だけが開けます)。</p>トレイのアイコンを左クリックで開閉し、右クリックのメニューから
-      「位置をリセット」「ログイン時に起動」「終了」を選べます。見出しのボタンで配色を切り替えます。</p>
+    <p>見出しの「詳細」「小型」「ラリー」で表示を切り替えます。見出しをドラッグすると移動できます。トレイのアイコンを左クリックで開閉し、右クリックのメニューから
+      「位置をリセット」「ログイン時に起動」「終了」を選べます。</p>
+    <p>詳しい使い方は <a href="https://github.com/equinox79/ollama-guitop#readme">README</a> にあります。リポジトリは非公開のため、README とダウンロードは権限のある人だけが開けます。</p>
   </div>
 </section>
 
@@ -184,6 +188,7 @@
 
 <footer class="wrap">
   ollama-watchtower は非公式のツールです。Ollama の開発元とは関係ありません。
+  <br><a href="https://github.com/equinox79/ollama-guitop#readme">README (GitHub)</a>
 </footer>
 
 </body>
