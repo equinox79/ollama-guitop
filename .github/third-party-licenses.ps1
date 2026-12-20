@@ -8,7 +8,7 @@ $used = cargo tree --locked --target $target -e normal --prefix none --format '{
     ForEach-Object { if ($_ -match '^(\S+) v(\S+)') { "$($Matches[1]) $($Matches[2])" } } |
     Sort-Object -Unique
 if ($LASTEXITCODE -ne 0 -or -not $used) { throw 'cargo tree failed' }
-$meta = cargo metadata --locked --format-version 1 --filter-platform $target | ConvertFrom-Json
+$meta = cargo metadata --locked --format-version 1 --filter-platform $target | ConvertFrom-Json -AsHashtable   # 大文字と小文字だけが違う feature 名があるため
 if ($LASTEXITCODE -ne 0) { throw 'cargo metadata failed' }
 $packages = @{}
 foreach ($p in $meta.packages) { $packages["$($p.name) $($p.version)"] = $p }
