@@ -4,7 +4,7 @@
 
 Ollama と CPU / GPU / メモリを見る常駐モニター (Rust + GPUI)。見張り番のラマ、Larry がマスコット。
 
-**[紹介ページ (docs/index.html)](docs/index.html)** — クローンして、ブラウザーで開く。
+**[紹介ページ](https://equinox79.github.io/ollama-guitop/)** · **[ダウンロード](https://github.com/equinox79/ollama-guitop/releases/latest)**
 
 | 詳細 | 小型 |
 |---|---|
