@@ -44,12 +44,17 @@ jobs:
       - name: Test
         run: cargo test --release --locked
 
+      - name: Collect third-party licenses
+        shell: pwsh
+        run: ./.github/third-party-licenses.ps1
+
       - uses: actions/upload-artifact@v4
         with:
           name: ollama-watchtower-${{ runner.os }}
           path: |
             target/release/ollama-watchtower
             target/release/ollama-watchtower.exe
+            THIRD-PARTY-LICENSES.txt
           if-no-files-found: error
 
   release:
@@ -72,11 +77,19 @@ jobs:
         run: |
           mkdir dist
           name="ollama-watchtower-$GITHUB_REF_NAME"
-          (cd artifacts/ollama-watchtower-Windows && zip "../../dist/$name-windows-x64.zip" ollama-watchtower.exe)
+          # アーティファクトは共通の親フォルダーからの相対パスになるので、実行ファイルは target/release の下にある
+          for os in Windows macOS Linux; do
+            dir=artifacts/ollama-watchtower-$os
+            mv "$dir"/target/release/ollama-watchtower* "$dir/"
+            cp LICENSE "$dir/"
+          done
+          (cd artifacts/ollama-watchtower-Windows && zip "../../dist/$name-windows-x64.zip" ollama-watchtower.exe LICENSE THIRD-PARTY-LICENSES.txt)
           # アーティファクトを通すと実行権限が落ちるので、付け直してから固める
           chmod +x artifacts/ollama-watchtower-macOS/ollama-watchtower artifacts/ollama-watchtower-Linux/ollama-watchtower
-          tar -czf "dist/$name-macos-arm64.tar.gz" -C artifacts/ollama-watchtower-macOS ollama-watchtower
-          tar -czf "dist/$name-linux-x64.tar.gz" -C artifacts/ollama-watchtower-Linux ollama-watchtower
+          tar -czf "dist/$name-macos-arm64.tar.gz" -C artifacts/ollama-watchtower-macOS ollama-watchtower LICENSE THIRD-PARTY-LICENSES.txt
+          tar -czf "dist/$name-linux-x64.tar.gz" -C artifacts/ollama-watchtower-Linux ollama-watchtower LICENSE THIRD-PARTY-LICENSES.txt
+          unzip -l "dist/$name-windows-x64.zip"
+          for f in dist/*.tar.gz; do echo "$f"; tar -tvzf "$f"; done
           (cd dist && sha256sum * > SHA256SUMS.txt)
 
       - name: Create release
