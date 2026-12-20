@@ -19,6 +19,8 @@ use crate::settings::Settings;
 use crate::window::{COMPACT_GAP, COMPACT_MODEL, Mode, Placed, anchor, fit, place, wanted_size};
 
 const HISTORY: usize = 60;
+/// 取得中は、書きかけのファイルが消えてもこの回数（1 回 = 1 秒）は保つ。ファイルの切り替わりでちらつくため
+const PULL_HOLD: u8 = 4;
 
 /// 見出しのアイコン
 static LOGO: LazyLock<Arc<Image>> =
@@ -37,6 +39,7 @@ pub struct Monitor {
     pub theme: Theme,
     /// モデルが解放されたことを見せる残り回数（1 回 = 1 秒）
     unloaded: u8,
+    pull_hold: u8,
 }
 
 impl Monitor {
@@ -44,7 +47,9 @@ impl Monitor {
         self.snap.models.as_ref().map_or(0, Vec::len)
     }
 
-    pub fn push(&mut self, snap: Snapshot) {
+    pub fn push(&mut self, mut snap: Snapshot) {
+        self.pull_hold = if snap.pulling { PULL_HOLD + 1 } else { self.pull_hold.saturating_sub(1) };
+        snap.pulling = self.pull_hold > 0;
         let mut add = |h: fn(&mut Self) -> &mut VecDeque<f32>, v: f32| {
             let h = h(self);
             h.push_back(v);
@@ -831,5 +836,28 @@ mod tests {
         assert_eq!(remaining(-1), "解放中");
         assert_eq!(remaining(1_000_000), "常駐");
         assert_eq!(tokens(32768), "32k");
+    }
+}
+
+#[cfg(test)]
+mod pull_tests {
+    use super::{Monitor, PULL_HOLD};
+    use crate::sampler::Snapshot;
+
+    #[test]
+    fn pulling_survives_short_gaps() {
+        let mut m = Monitor::default();
+        let mut push = |pulling| {
+            m.push(Snapshot { pulling, ..Default::default() });
+            m.snap.pulling
+        };
+        assert!(!push(false));
+        assert!(push(true));
+        // 途切れても保つ
+        for _ in 0..PULL_HOLD {
+            assert!(push(false));
+        }
+        // それより長く途切れたら終わり
+        assert!(!push(false));
     }
 }
