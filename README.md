@@ -29,17 +29,17 @@ Rust と GPUI で作っている。
 
 ## 導入と起動
 
-[最新のリリース](https://github.com/equinox79/ollama-watchtower/releases/latest) から、OS に合ったファイルをダウンロードして展開し、実行ファイルを起動する。
+[最新のリリース](https://github.com/equinox79/ollama-watchtower/releases/latest) から、OS に合ったファイルをダウンロードして展開し、起動する。
 
-| OS | ファイル | 実行ファイル |
+| OS | ファイル | 起動するもの |
 |---|---|---|
 | Windows | `ollama-watchtower-<版>-windows-x64.zip` | `ollama-watchtower.exe` |
-| macOS | `ollama-watchtower-<版>-macos-arm64.tar.gz` | `ollama-watchtower` |
+| macOS | `ollama-watchtower-<版>-macos-arm64.zip` | `ollama-watchtower.app` (「アプリケーション」フォルダーに移してから開く) |
 | Linux | `ollama-watchtower-<版>-linux-x64.tar.gz` | `ollama-watchtower` |
 
 起動すると、画面の隅に窓が開き、トレイ (macOS はメニューバー) に常駐する。Windows では、アイコンがタスクバーの `^` の中に隠れていることがある。
 
-実行ファイルにはコード署名がないため、初回に OS の警告が出ることがある。
+OS の認めたコード署名がないため、初回に OS の警告が出ることがある。
 
 - **Windows:** 「Windows によって PC が保護されました」と出たら、「詳細情報」→「実行」で起動する。
 - **macOS:** 「"ollama-watchtower"は開いていません」と出る。下の「macOS で開く」の手順で起動する。
@@ -52,23 +52,27 @@ Rust と GPUI で作っている。
 1. 「完了」を押す。
 2. 「システム設定」→「プライバシーとセキュリティ」を開き、下の方にある「このまま開く」を押す。
 
-ターミナルを使う場合は、展開したフォルダーで次を順に実行する。1 つ目は、ダウンロードしたファイルに付く印を外すコマンド。
+右クリックの「開く」では開けない (macOS 15 以降)。
+
+ターミナルを使う場合は、`ollama-watchtower.app` を「アプリケーション」フォルダーに移してから、次を順に実行する。1 つ目は、ダウンロードしたファイルに付く印 (quarantine) を外すコマンド。
 
 ```bash
-xattr -d com.apple.quarantine ./ollama-watchtower
+xattr -dr com.apple.quarantine /Applications/ollama-watchtower.app
 ```
 
 ```bash
-./ollama-watchtower
+open /Applications/ollama-watchtower.app
 ```
 
-どちらの方法も、実機では確認していない。
+`.app` の起動とメニューバーへの常駐は Apple Silicon の実機で確認した。上の 2 つの方法そのものは、実機では確認していない。
 
 ダウンロードしたファイルが壊れていないかは、同じリリースの `SHA256SUMS.txt` と SHA-256 を比べて確かめる。分かるのは、リリースに載っている値と一致するかどうかまで。Windows では次のコマンドで値を表示する。
 
 ```powershell
 Get-FileHash .\ollama-watchtower-*-windows-x64.zip -Algorithm SHA256
 ```
+
+macOS と Linux では `shasum -a 256 <ファイル>` を使う。
 
 ## 使い方
 
@@ -173,7 +177,7 @@ cargo test --release --locked
 | `src/settings.rs`、`src/autostart.rs`、`src/update.rs`、`src/i18n.rs` | 設定の保存、自動起動、更新、表示の言語 |
 | `assets/`、`docs/` | 画像、紹介ページ |
 
-GitHub Actions ([build.yml](.github/workflows/build.yml)) が Windows / macOS / Linux でビルドとテストをする。`Cargo.toml` の版と同じ名前のタグ (`v0.1.1` など) を push すると、リリースを作る。
+GitHub Actions ([build.yml](.github/workflows/build.yml)) が Windows / macOS / Linux でビルドとテストをする。macOS では [packaging/macos/bundle.sh](packaging/macos/bundle.sh) が実行ファイルを `ollama-watchtower.app` に包む (手元でも `cargo build --release` の後に実行すれば `target/release/ollama-watchtower.app` ができる)。アプリのアイコン `assets/icon-mac.png` は `swift assets/make-mac-icon.swift` で作る。`Cargo.toml` の版と同じ名前のタグ (`v0.1.1` など) を push すると、リリースを作る。
 
 ## ライセンス
 
