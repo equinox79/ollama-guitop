@@ -3,6 +3,8 @@ name: build
 on:
   push:
     branches: [main]
+    # v で始まるタグを push すると、下の release がリリースを作る
+    tags: ["v*"]
   pull_request:
   workflow_dispatch:
 
@@ -49,3 +51,35 @@ jobs:
             target/release/ollama-watchtower
             target/release/ollama-watchtower.exe
           if-no-files-found: error
+
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: build
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Check version
+        run: grep -qx "version = \"${GITHUB_REF_NAME#v}\"" Cargo.toml
+
+      - uses: actions/download-artifact@v4
+        with:
+          path: artifacts
+
+      - name: Package
+        run: |
+          mkdir dist
+          name="ollama-watchtower-$GITHUB_REF_NAME"
+          (cd artifacts/ollama-watchtower-Windows && zip "../../dist/$name-windows-x64.zip" ollama-watchtower.exe)
+          # アーティファクトを通すと実行権限が落ちるので、付け直してから固める
+          chmod +x artifacts/ollama-watchtower-macOS/ollama-watchtower artifacts/ollama-watchtower-Linux/ollama-watchtower
+          tar -czf "dist/$name-macos-arm64.tar.gz" -C artifacts/ollama-watchtower-macOS ollama-watchtower
+          tar -czf "dist/$name-linux-x64.tar.gz" -C artifacts/ollama-watchtower-Linux ollama-watchtower
+          (cd dist && sha256sum * > SHA256SUMS.txt)
+
+      - name: Create release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "$GITHUB_REF_NAME" dist/* --verify-tag --title "$GITHUB_REF_NAME" --notes-file .github/release-notes.md

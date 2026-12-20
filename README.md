@@ -12,6 +12,8 @@ Ollama と CPU / GPU / メモリを見る常駐モニター (Rust + GPUI)。見�
 
 ![ラリーモード](docs/img/larry-mode.png)
 
+[最新のリリース](https://github.com/equinox79/ollama-guitop/releases/latest) から、OS に合ったファイルをダウンロードして展開する。ソースから動かす場合は次のとおり。
+
 ```powershell
 cargo run --release
 ```
