@@ -1,12 +1,12 @@
 # ollama-watchtower
 
+**日本語** | [English](README.en.md)
+
 ![ollama-watchtower: 見張り台から双眼鏡で見張るラマ](assets/banner.png)
 
 **そのモデル、GPU に載っていますか？** Ollama のモデルごとの VRAM と RAM の使用量、生成の速さ、CPU / GPU / メモリを、トレイからすぐ確認できる無料の常駐モニター。見張り番のラマ、Larry がマスコット。
 
 Rust と GPUI で作っている。
-
-**English:** ollama-watchtower is a small tray monitor for [Ollama](https://ollama.com), written in Rust with GPUI. It shows CPU, GPU, VRAM and system memory, plus the memory use and activity of each loaded model. The UI is currently in Japanese only. It has been run on Windows 11 with an NVIDIA GPU (on Windows, GPU readings are NVIDIA only); macOS and Linux builds are provided but untested on real machines. Unofficial project, not affiliated with Ollama.
 
 **[紹介ページ](https://equinox79.github.io/ollama-watchtower/)** · **[ダウンロード](https://github.com/equinox79/ollama-watchtower/releases/latest)** · **[変更履歴](https://github.com/equinox79/ollama-watchtower/releases)**
 
@@ -77,6 +77,7 @@ Get-FileHash .\ollama-watchtower-*-windows-x64.zip -Algorithm SHA256
 - **モデルを降ろす (unload):** モデルの「解放」を押すと、メモリから降ろす。ダウンロードしたファイルは残り、次に使うときに読み込み直される。生成中のモデルは、その生成が終わってから降りる。他のアプリが使っているモデルも対象になる。
 - **表示の切り替え:** 画面の「詳細」「小型」「ラリー」(小型の見出しでは、ラリーは Larry の絵のボタン)。小型は、ロード中のモデル数に合わせて高さが変わる。
 - **バーの色:** 紫が VRAM、水色が RAM (システムメモリのバーでは Ollama の分)、灰色がその他。緑と黄はモデルの状態 (生成中・待機中)。詳細モードのモデルの「合計」は、VRAM と RAM を足した値。
+- **表示の言語:** 日本語の OS では日本語、それ以外では英語になる。`--lang=ja` / `--lang=en` か、環境変数 `OLLAMA_WATCHTOWER_LANG` で指定できる (v0.1.2 の配布ファイルは日本語のみで、次の版から)。
 - **ライトとダーク:** 見出しの ☀ / ☾ で切り替える (一度も押さなければ OS の設定に合わせる)。
 - **自動起動:** トレイのメニューの「ログイン時に起動」で切り替える。登録するのはその時点の実行ファイルの場所なので、移動したら切り替え直す。
 - **窓の位置:** 見出しをドラッグして動かせる。保存した位置のモニターが無いときは、主画面の隅に出す。トレイの「位置をリセット」で戻せる。Linux の Wayland では、アプリから窓の位置を指定できない。

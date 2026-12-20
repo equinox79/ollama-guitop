@@ -1,0 +1,280 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta property="og:title" content="ollama-watchtower — Is that model really on your GPU?">
+<meta property="og:description" content="A free tray monitor for Ollama: VRAM and RAM per model and generation speed at a glance.">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://equinox79.github.io/ollama-watchtower/en/">
+<meta property="og:image" content="https://equinox79.github.io/ollama-watchtower/img/banner.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ollama-watchtower — a watchtower for local LLMs</title>
+<meta name="description" content="A free tray monitor for Ollama: VRAM and RAM per model and generation speed at a glance.">
+<link rel="icon" href="../img/icon.png">
+<style>
+  :root { --ink:#17181c; --muted:#5c606b; --paper:#fff; --soft:#f4f4f2; --night:#14161d; --line:#17181c; }
+  * { box-sizing: border-box; }
+  body { margin:0; background:var(--paper); color:var(--ink); line-height:1.8;
+         font-family:"Segoe UI","Hiragino Sans","Noto Sans JP","Yu Gothic UI",sans-serif; }
+  .wrap { max-width:1040px; margin:0 auto; padding:0 24px; }
+  nav { display:flex; align-items:center; gap:12px; padding:18px 0; font-weight:700; }
+  nav img { width:36px; height:36px; }
+  nav .links { margin-left:auto; display:flex; gap:20px; font-weight:600; font-size:14px; white-space:nowrap; }
+  a { color:inherit; }
+  .hero { display:grid; grid-template-columns:1.15fr .85fr; gap:48px; align-items:center; padding:40px 0 48px; }
+  h1 { font-size:clamp(28px,4.4vw,44px); line-height:1.35; margin:0 0 16px; letter-spacing:-.01em; }
+  h1 span { display:inline-block; }
+  h2 { font-size:28px; line-height:1.35; margin:0 0 28px; }
+  h3 { font-size:18px; margin:0 0 6px; }
+  h4 { font-size:17px; margin:0 0 6px; }
+  .shots h3, #larry h3 { font-size:22px; margin:0 0 12px; }
+  p { margin:0 0 12px; }
+  .lead { font-size:18px; color:var(--muted); }
+  .button { display:inline-block; margin-top:12px; padding:13px 26px; border:2px solid var(--line); border-radius:12px;
+            background:var(--ink); color:var(--paper); text-decoration:none; font-weight:700; }
+  .button:hover, .button:focus-visible { background:var(--paper); color:var(--ink); }
+  .note { margin-top:8px; font-size:13px; color:var(--muted); }
+  section { padding:64px 0; }
+  .shots { display:flex; flex-wrap:wrap; gap:40px; align-items:flex-start; justify-content:flex-start; }
+  figure { margin:0; }
+  figure img { display:block; max-width:100%; height:auto; border-radius:14px; box-shadow:0 18px 50px rgba(0,0,0,.45); }
+  figcaption { margin-top:14px; font-size:14px; max-width:460px; }
+  .hero figure img, .light figure img { box-shadow:0 12px 36px rgba(20,22,29,.18); }
+  .soft { background:var(--soft); }
+  .poses { display:grid; grid-template-columns:repeat(4,1fr); gap:36px 24px; text-align:center; }
+  .pose img { display:block; width:100%; height:200px; object-fit:contain; margin:0 auto 10px;
+              box-shadow:none; border-radius:0; }
+  .pose p { color:var(--muted); font-size:15px; margin:0; }
+  .more { margin-top:28px; }
+  .tower { width:100%; max-width:380px; justify-self:center; height:auto; }
+  .screen { display:block; max-width:100%; height:auto; border-radius:14px; box-shadow:0 12px 36px rgba(20,22,29,.18); }
+  .intro { display:grid; grid-template-columns:1fr minmax(0,auto); gap:48px; align-items:center; }
+  .intro ul { margin:0; padding-left:1.3em; font-size:18px; }
+  .intro li { margin-bottom:10px; }
+  .article > p, .article > .profile { max-width:760px; }
+  .interview { display:grid; grid-template-columns:1fr 420px; gap:40px; align-items:start; }
+  .illust { display:block; width:100%; height:auto; margin-top:40px; }
+  .article h3 { margin:40px 0 10px; }
+  .profile { display:flex; gap:20px; align-items:center; }
+  .profile img { flex:none; border-radius:50%; border:2px solid var(--line); background:#fff; }
+  .profile p { margin:0; }
+  .profile small { color:var(--muted); }
+  pre { background:var(--night); color:#e8eaf0; padding:18px 20px; border-radius:12px; overflow-x:auto; font-size:14px; }
+  code { font-family:Consolas,"SFMono-Regular",Menlo,monospace; }
+  table { border-collapse:collapse; width:100%; font-size:15px; }
+  th, td { text-align:left; padding:10px 8px; border-bottom:1px solid #d5d5d0; vertical-align:top; }
+  footer { padding:32px 0 48px; font-size:13px; color:var(--muted); }
+  @media (max-width:760px) {
+    nav { gap:8px; font-size:14px; }
+    nav .links { gap:12px; font-size:13px; }
+    .intro { grid-template-columns:1fr; gap:24px; }
+    .interview { grid-template-columns:1fr; gap:0; }
+    .illust { order:-1; margin-top:24px; }
+    .hero { grid-template-columns:1fr; gap:28px; padding-top:12px; }
+    .poses { grid-template-columns:repeat(2,1fr); }
+    .pose img { height:150px; }
+  }
+</style>
+</head>
+<body>
+
+<div class="wrap">
+  <nav><img src="../img/icon.png" width="36" height="36" alt=""> ollama-watchtower
+    <span class="links"><a href="../" lang="ja">日本語</a><a href="https://github.com/equinox79/ollama-watchtower/releases/latest">Download</a><a href="https://github.com/equinox79/ollama-watchtower">GitHub</a></span>
+  </nav>
+  <header class="hero">
+    <div>
+      <h1><span>Is that model </span><span>really on your GPU?</span></h1>
+      <p class="lead">Larry, a llama on watch, reports Ollama's VRAM and RAM use and generation speed from your tray.</p>
+      <a class="button" data-download href="https://github.com/equinox79/ollama-watchtower/releases/latest">Download for Windows (free)</a>
+      <p class="note">Works with <a href="https://ollama.com/download">Ollama</a>, which runs LLMs on your own machine. The current download (v0.1.2) is in Japanese only; English comes in the next release.<br><a href="#start" data-others>macOS and Linux builds</a> are available too (not tested on real machines).</p>
+    </div>
+    <img class="tower" src="../img/watchtower.jpg" width="780" height="1128" alt="A llama keeping watch from a tower with binoculars">
+  </header>
+
+</div>
+
+<section class="soft">
+  <div class="wrap">
+    <h2>Meet Ollama Watch Tower</h2>
+    <div class="intro">
+      <ul>
+        <li>A free monitor for Ollama.</li>
+        <li>It lives in your tray and opens when you need it.</li>
+        <li>It measures the memory each model really uses.</li>
+        <li>It shows generation speed (tok/s).</li>
+        <li>You can unload a model you are done with.</li>
+        <li>Unlike <code>ollama ps</code>, it keeps updating.</li>
+      </ul>
+      <img class="screen" src="../img/en/compact.png" width="340" height="219" alt="Mini mode: bars for CPU, GPU, VRAM and RAM, and one loaded model">
+    </div>
+  </div>
+</section>
+
+<section>
+  <div class="wrap article">
+    <h2>We talked to Larry, the lookout</h2>
+    <div class="profile">
+      <img src="../img/larry/face.png" width="120" height="120" alt="Larry's face: a sleepy-eyed llama">
+      <p>Larry watches over Ollama from the tower. He always looks sleepy, but never misses a number.<br><small>Larry is this app's mascot. The interview is made up for fun.</small></p>
+    </div>
+
+    <div class="interview">
+      <div>
+    <h3>What is your job? What do you watch?</h3>
+    <p class="a"><b>Larry:</b> "I keep an eye on Ollama. Which models are loaded, how fast they go, and whether your PC is struggling. The long neck is for peeking at how much VRAM is left."</p>
+
+    <h3>What can we learn from your graphs?</h3>
+    <p class="a"><b>Larry:</b> "Purple is VRAM, cyan is RAM. If it's mostly cyan, your GPU is slacking and your CPU is working overtime."</p>
+
+    <h3>What are you most careful about?</h3>
+    <p class="a"><b>Larry:</b> "Not pretending to know what I don't. If I can't measure it, I say 'Reported by Ollama'. And I only look sleepy because I'm in power-saving mode."</p>
+      </div>
+      <img class="illust" src="../img/interview.webp" width="1152" height="864" loading="lazy" alt="Larry in an armchair being interviewed by a reporter with a microphone">
+    </div>
+  </div>
+</section>
+
+<section class="soft">
+  <div class="wrap">
+    <h2>Three views to choose from</h2>
+    <div class="shots light">
+      <figure>
+        <h3>Mini</h3>
+        <img src="../img/en/compact.png" width="340" height="219" loading="lazy" alt="Mini mode">
+        <figcaption>Its height follows the number of models.<br>Your choice is remembered.</figcaption>
+      </figure>
+      <figure>
+        <h3>Detail</h3>
+        <img src="../img/en/detail.png" width="460" height="570" loading="lazy" alt="Detail mode with round gauges, system memory and a loaded model">
+        <figcaption>Also shows the last minute of history, temperature, power, tok/s and the time until a model is unloaded.</figcaption>
+      </figure>
+    </div>
+  </div>
+</section>
+
+<section>
+  <div class="wrap">
+    <h2>Done with a model? Unload it</h2>
+    <div class="intro">
+      <ul>
+        <li>"Unload" removes the model from memory.</li>
+        <li>That frees VRAM and RAM for other models and apps.</li>
+        <li>The files stay; it loads again next time.</li>
+        <li>A generating model is unloaded after it finishes.</li>
+      </ul>
+      <img class="screen" src="../img/en/unload.png" width="460" height="128" loading="lazy" alt="A model row with the Unload button next to its total memory">
+    </div>
+  </div>
+</section>
+
+<section id="larry" class="soft">
+  <div class="wrap">
+    <h3>Larry mode</h3>
+    <p>Larry shows the current state with a picture and a few words.</p>
+    <div class="shots light" style="margin:28px 0 48px;">
+      <figure><img src="../img/en/larry-mode.png" width="720" height="500" loading="lazy" alt="Larry mode: a picture of the state beside CPU, GPU, VRAM, memory and models"></figure>
+    </div>
+    <div class="poses">
+      <figure class="pose">
+        <img src="../img/larry/watching.png" width="329" height="480" loading="lazy" alt="">
+        <h4>Watching</h4><p>A model is loaded and idle.</p>
+      </figure>
+      <figure class="pose">
+        <img src="../img/larry/generating.png" width="401" height="480" loading="lazy" alt="">
+        <h4>Generating</h4><p>A model is working.</p>
+      </figure>
+      <figure class="pose">
+        <img src="../img/larry/memory.png" width="341" height="480" loading="lazy" alt="">
+        <h4>Memory almost full</h4><p>VRAM or RAM is about to overflow.</p>
+      </figure>
+      <figure class="pose">
+        <img src="../img/larry/hot.png" width="480" height="478" loading="lazy" alt="">
+        <h4>Hot</h4><p>The GPU or CPU is running hot.</p>
+      </figure>
+    </div>
+    <p class="more"><a href="https://github.com/equinox79/ollama-watchtower/blob/main/README.en.md#larry-mode">See all states and conditions</a></p>
+  </div>
+</section>
+
+<section>
+  <div class="wrap">
+    <h2>Dark or light</h2>
+    <p>Switch with ☀ / ☾. Until you do, it follows your OS setting.</p>
+    <div class="shots light" style="margin-top:28px;">
+      <figure><img src="../img/en/detail.png" width="460" height="570" loading="lazy" alt="Detail mode, dark"><figcaption>Dark</figcaption></figure>
+      <figure><img src="../img/en/detail-light.png" width="460" height="570" loading="lazy" alt="Detail mode, light"><figcaption>Light</figcaption></figure>
+    </div>
+  </div>
+</section>
+
+<section id="start" class="soft">
+  <div class="wrap">
+      <h2>Send Larry to your machine</h2>
+      <p><a class="button" data-download href="https://github.com/equinox79/ollama-watchtower/releases/latest">Download for Windows (free)</a></p>
+      <p class="note"><a href="https://github.com/equinox79/ollama-watchtower/releases/latest">Choose a file for another OS</a></p>
+      <p>Install and start <a href="https://ollama.com/download">Ollama</a> first. Then extract the file for your OS and run the executable.</p>
+      <table style="margin-bottom:16px;">
+        <tr><th>OS</th><th>File name ends with</th><th>GPU readings</th><th>Tested</th></tr>
+        <tr><td>Windows (x64)</td><td><code>windows-x64.zip</code></td><td>NVIDIA only</td><td>Windows 11 + NVIDIA</td></tr>
+        <tr><td>macOS (Apple Silicon)</td><td><code>macos-arm64.tar.gz</code></td><td>Built-in GPU</td><td>Build and tests only</td></tr>
+        <tr><td>Linux (x64)</td><td><code>linux-x64.tar.gz</code></td><td>NVIDIA, AMD</td><td>Build and tests only</td></tr>
+      </table>
+      <p>On Windows with an AMD or Intel GPU, GPU usage, temperature and total VRAM are not shown. CPU, system memory and loaded models are.</p>
+      <p>The app is not code-signed, so your OS may warn you the first time. On "Windows protected your PC", choose "More info", then "Run anyway". Linux needs runtime libraries such as GTK 3 (not tested on a real machine).</p>
+      <h3>Opening on macOS</h3>
+      <p>If macOS says it cannot open the app, do not choose "Move to Trash".</p>
+      <ol>
+        <li>Click "Done".</li>
+        <li>Open System Settings, then Privacy &amp; Security, and click "Open Anyway" near the bottom.</li>
+      </ol>
+      <p>Or run these in Terminal in the extracted folder (not tested on a real Mac).</p>
+      <pre><code>xattr -d com.apple.quarantine ./ollama-watchtower
+./ollama-watchtower</code></pre>
+      <p>Use <code>SHA256SUMS.txt</code> in the same release to check your file.</p>
+      <p>Left-click the tray icon to open and close. The right-click menu has "Reset position", "Start at login" and "Quit".</p>
+      <p>To build from source, install Rust (rustup) and run:</p>
+      <pre><code>cargo run --release</code></pre>
+      <p>See the <a href="https://github.com/equinox79/ollama-watchtower/blob/main/README.en.md">README</a> for details. Generation detection and tok/s rely on information outside Ollama's public API, so an Ollama update may break them.</p>
+  </div>
+</section>
+
+<footer class="wrap">
+  ollama-watchtower is an unofficial tool, not affiliated with Ollama. Released under the MIT license.
+  <br><a href="https://github.com/equinox79/ollama-watchtower/blob/main/README.en.md">README (GitHub)</a>
+</footer>
+<script>
+  // Match the button to the visitor's OS; keep Windows for phones and unknown systems
+  const ua = navigator.userAgent;
+  const phone = /Android|iPhone|iPad|Mobile/.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1);
+  const os = phone ? 'windows'
+    : /Macintosh/.test(ua) ? 'macos'
+    : /Linux x86_64/.test(ua) ? 'linux'
+    : 'windows';
+  const builds = {
+    windows: { file: 'windows-x64.zip', label: 'Download for Windows (free)' },
+    // Browsers cannot tell an Intel Mac apart, so the button says which build this is
+    macos: { file: 'macos-arm64.tar.gz', label: 'Download for macOS (Apple Silicon, free)', others: 'Windows and Linux builds' },
+    linux: { file: 'linux-x64.tar.gz', label: 'Download for Linux (x64, free)', others: 'Windows and macOS builds' },
+  };
+  const build = builds[os];
+  const buttons = document.querySelectorAll('[data-download]');
+  buttons.forEach(a => a.textContent = build.label);
+  if (build.others) {
+    const others = document.querySelector('[data-others]');
+    others.textContent = build.others;
+    others.nextSibling.textContent = ' are available too. Your OS build is not tested on a real machine.';
+  }
+  // File names include the version, so ask GitHub for the latest URL
+  fetch('https://api.github.com/repos/equinox79/ollama-watchtower/releases/latest')
+    .then(r => r.ok ? r.json() : Promise.reject(r.status))
+    .then(release => {
+      const asset = release.assets.find(a => a.name.endsWith(build.file));
+      if (asset) buttons.forEach(a => a.href = asset.browser_download_url);
+    })
+    .catch(() => {});
+</script>
+
+</body>
+</html>
