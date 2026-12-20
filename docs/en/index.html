@@ -88,7 +88,7 @@
       <h1><span>Is that model </span><span>really on your GPU?</span></h1>
       <p class="lead">Larry, a llama on watch, reports Ollama's VRAM and RAM use and generation speed from your tray.</p>
       <a class="button" data-download href="https://github.com/equinox79/ollama-watchtower/releases/latest">Download for Windows (free)</a>
-      <p class="note">Works with <a href="https://ollama.com/download">Ollama</a>, which runs LLMs on your own machine. The current download (v0.1.2) is in Japanese only; English comes in the next release.<br><a href="#start" data-others>macOS and Linux builds</a> are available too (not tested on real machines).</p>
+      <p class="note">Works with <a href="https://ollama.com/download">Ollama</a>, which runs LLMs on your own machine.<br><a href="#start" data-others>macOS and Linux builds</a> are available too (not tested on real machines).</p>
     </div>
     <img class="tower" src="../img/watchtower.jpg" width="780" height="1128" alt="A llama keeping watch from a tower with binoculars">
   </header>
@@ -233,6 +233,7 @@
       <pre><code>xattr -d com.apple.quarantine ./ollama-watchtower
 ./ollama-watchtower</code></pre>
       <p>Use <code>SHA256SUMS.txt</code> in the same release to check your file.</p>
+      <p>Since v0.1.3, a header button updates the app when a newer version exists. Checking connects to GitHub; you can turn it off in the tray menu.</p>
       <p>Left-click the tray icon to open and close. The right-click menu has "Reset position", "Start at login" and "Quit".</p>
       <p>To build from source, install Rust (rustup) and run:</p>
       <pre><code>cargo run --release</code></pre>

@@ -8,8 +8,6 @@
 
 **[Website](https://equinox79.github.io/ollama-watchtower/en/)** · **[Download](https://github.com/equinox79/ollama-watchtower/releases/latest)** · **[Releases](https://github.com/equinox79/ollama-watchtower/releases)**
 
-> The English interface is not in the v0.1.2 download yet; that version is Japanese only. It will be in the next release. Until then, [build from source](#development).
-
 ## Screens
 
 | Detail | Mini |
@@ -77,6 +75,8 @@ Neither method has been tested on a real Mac.
 - **Start at login:** toggle it in the tray menu. It records where the executable is now, so toggle it again if you move the file.
 - **Window position:** drag the header. "Reset position" in the tray menu puts it back. On Linux Wayland, apps cannot set window positions.
 
+- **Updates:** when a newer version exists, a "Get v<version>" button appears in the header. It downloads the file, checks it against `SHA256SUMS.txt`, replaces the executable and restarts. It fails if the folder is not writable. The check catches damaged downloads, not tampering with the release: the app is unsigned. (Since v0.1.3. Not tested on real macOS or Linux; Intel Macs are not covered.)
+
 ### Language
 
 The app is in Japanese on a Japanese system and in English otherwise. To choose, start it with `--lang=en` or `--lang=ja`, or set the `OLLAMA_WATCHTOWER_LANG` environment variable to `en` or `ja`.
@@ -128,7 +128,7 @@ The last mode, theme and window position are saved in `settings.json`.
 
 ## Network
 
-The app connects only to the Ollama server you specify. It also listens on `127.0.0.1:47611`, inside your PC only, to prevent running twice.
+The app connects only to the Ollama server you specify and to GitHub, for checking and downloading updates. It checks at startup and once a day, sending only the app name and version (GitHub also sees your IP address). Turn off "Check for updates" in the tray menu to stop it. It also listens on `127.0.0.1:47611`, inside your PC only, to prevent running twice.
 
 ## Where the values come from
 
