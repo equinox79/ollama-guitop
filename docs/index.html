@@ -14,6 +14,8 @@
   .wrap { max-width:1040px; margin:0 auto; padding:0 24px; }
   nav { display:flex; align-items:center; gap:12px; padding:18px 0; font-weight:700; }
   nav img { width:36px; height:36px; }
+  nav .links { margin-left:auto; display:flex; gap:20px; font-weight:600; font-size:14px; }
+  a { color:inherit; }
   .hero { display:grid; grid-template-columns:1.15fr .85fr; gap:40px; align-items:center; padding:24px 0 56px; }
   .hero .logo { width:150px; height:150px; display:block; margin-bottom:16px; }
   h1 { font-size:clamp(30px,5vw,50px); line-height:1.25; margin:0 0 12px; letter-spacing:-.01em; }
@@ -38,9 +40,9 @@
   .soft { background:var(--soft); }
   .light figure img { box-shadow:0 12px 36px rgba(20,22,29,.14); }
   .poses { display:grid; grid-template-columns:repeat(3,1fr); gap:36px 28px; text-align:center; }
-  .pose svg { display:block; width:auto; height:240px; max-width:100%; margin:0 auto 10px; }
+  .pose img { display:block; width:100%; height:220px; object-fit:contain; margin:0 auto 10px; }
   .pose p { color:var(--muted); font-size:15px; margin:0; }
-  @media (max-width:760px) { .poses { grid-template-columns:repeat(2,1fr); } .pose svg { height:170px; } }
+  @media (max-width:760px) { .poses { grid-template-columns:repeat(2,1fr); } .pose img { height:160px; } }
   pre { background:var(--night); color:#e8eaf0; padding:18px 20px; border-radius:12px; overflow-x:auto; font-size:14px; }
   code { font-family:Consolas,"SFMono-Regular",Menlo,monospace; }
   table { border-collapse:collapse; width:100%; font-size:15px; }
@@ -52,7 +54,7 @@
 <body>
 
 <div class="wrap">
-  <nav><img src="img/icon.png" alt=""> ollama-watchtower</nav>
+  <nav><img src="img/icon.png" alt=""> ollama-watchtower
   <header class="hero">
     <div>
       <img class="logo" src="img/logo.png" alt="ollama-watchtower のロゴ。双眼鏡をのぞく Larry">
@@ -67,7 +69,7 @@
 
 <section class="night">
   <div class="wrap">
-    <h2>詳しく見る。小さく置く。</h2>
+    <h2>詳しく見る。小さく置く。Larry に任せる。</h2>
     <div class="shots">
       <figure>
         <img src="img/detail.png" width="460" height="570" alt="詳細モード。CPU、GPU、VRAM の円形ゲージ、システムメモリ、ロード中の 2 モデル">
@@ -81,33 +83,50 @@
   </div>
 </section>
 
-<section>
+<section id="larry">
   <div class="wrap">
-    <h2>見張り番の Larry</h2>
+    <h2>ラリーモード</h2>
+    <p>見張り番の Larry が、いまの状態を絵と言葉で知らせます。複数が当てはまるときは、急ぎのものを優先します。</p>
+    <div class="shots light" style="margin:28px 0 56px;">
+      <figure><img src="img/larry-mode.png" width="720" height="500" alt="ラリーモード (ダーク)。左に状態の絵、右に CPU、GPU、VRAM、メモリ、モデル"></figure>
+      <figure><img src="img/larry-mode-light.png" width="720" height="500" alt="ラリーモード (ライト)"></figure>
+    </div>
     <div class="poses">
       <figure class="pose">
-        <svg viewBox="95 40 270 372" role="img" aria-label="Larry: 見張り中"><image href="img/larry.webp" width="1152" height="864"/></svg>
-        <h3>見張り中</h3><p>いつもトレイから見ています。</p>
+        <img src="img/larry/watching.png" alt="Larry: 監視中">
+        <h3>監視中</h3><p>モデルが載って、待機しています。</p>
       </figure>
       <figure class="pose">
-        <svg viewBox="430 98 300 314" role="img" aria-label="Larry: 計測中"><image href="img/larry.webp" width="1152" height="864"/></svg>
-        <h3>計測中</h3><p>CPU・GPU・VRAM を 1 秒ごとに確認します。</p>
+        <img src="img/larry/generating.png" alt="Larry: 生成中">
+        <h3>生成中</h3><p>いずれかのモデルが処理中です。tok/s も出ます。</p>
       </figure>
       <figure class="pose">
-        <svg viewBox="795 65 280 347" role="img" aria-label="Larry: 荷物が重い"><image href="img/larry.webp" width="1152" height="864"/></svg>
-        <h3>荷物が重い</h3><p>モデルが載ると、VRAM と RAM の内訳を出します。</p>
+        <img src="img/larry/loading.png" alt="Larry: 読み込み中">
+        <h3>読み込み中</h3><p>モデルをメモリに載せています。</p>
       </figure>
       <figure class="pose">
-        <svg viewBox="75 480 300 312" role="img" aria-label="Larry: グラフが急上昇"><image href="img/larry.webp" width="1152" height="864"/></svg>
-        <h3>グラフが急上昇</h3><p>生成が始まると、ゲージと折れ線が跳ね上がります。</p>
+        <img src="img/larry/unloading.png" alt="Larry: 解放した">
+        <h3>解放した</h3><p>モデルがメモリから降りた直後です。</p>
       </figure>
       <figure class="pose">
-        <svg viewBox="440 485 280 307" role="img" aria-label="Larry: 異常なし"><image href="img/larry.webp" width="1152" height="864"/></svg>
-        <h3>異常なし</h3><p>Ollama が稼働中なら、点は緑です。</p>
+        <img src="img/larry/pulling.png" alt="Larry: 取得中">
+        <h3>取得中</h3><p>モデルをダウンロードしています。</p>
       </figure>
       <figure class="pose">
-        <svg viewBox="808 488 262 304" role="img" aria-label="Larry: ひと休み"><image href="img/larry.webp" width="1152" height="864"/></svg>
-        <h3>ひと休み</h3><p>待機中のモデルは、解放までの時間が分かります。</p>
+        <img src="img/larry/idle.png" alt="Larry: ひと休み">
+        <h3>ひと休み</h3><p>ロード中のモデルがありません。</p>
+      </figure>
+      <figure class="pose">
+        <img src="img/larry/memory.png" alt="Larry: メモリが残りわずか">
+        <h3>メモリが残りわずか</h3><p>VRAM が 95% 以上、または RAM が 90% 以上です。</p>
+      </figure>
+      <figure class="pose">
+        <img src="img/larry/hot.png" alt="Larry: 熱い">
+        <h3>熱い</h3><p>GPU が 80°C 以上、または CPU が 90°C 以上です。</p>
+      </figure>
+      <figure class="pose">
+        <img src="img/larry/offline.png" alt="Larry: 接続できない">
+        <h3>接続できない</h3><p>Ollama に届きません。</p>
       </figure>
     </div>
   </div>
@@ -116,7 +135,7 @@
 <section class="soft">
   <div class="wrap">
     <h2>明るい画面も</h2>
-    <p>見出しのボタンで、OS に合わせる・ライト・ダークを切り替えられます。</p>
+    <p>見出しの ☀ / ☾ で切り替えます。一度も押さなければ、OS の設定に合わせます。</p>
     <div class="shots light">
       <figure><img src="img/detail-light.png" width="460" height="570" alt="ライトモードの詳細表示"></figure>
       <figure><img src="img/compact-light.png" width="340" height="275" alt="ライトモードの小型表示"></figure>
@@ -144,7 +163,7 @@
     <p>いまはソースからのビルドで使います。Rust (rustup) と、起動中の Ollama が必要です。
       必要な Rust のバージョンは <code>rust-toolchain.toml</code> により自動で選ばれます。</p>
     <pre><code>cargo run --release</code></pre>
-    <p>見出しをドラッグすると移動できます。トレイのアイコンを左クリックで開閉し、右クリックのメニューから
+    <p>詳しい使い方は <a href="https://github.com/equinox79/ollama-guitop#readme">README</a> にあります (リポジトリは非公開のため、権限のある人だけが開けます)。</p>トレイのアイコンを左クリックで開閉し、右クリックのメニューから
       「位置をリセット」「ログイン時に起動」「終了」を選べます。見出しのボタンで配色を切り替えます。</p>
   </div>
 </section>
