@@ -4,11 +4,9 @@
 
 **そのモデル、GPU に載っていますか？** Ollama のモデルごとの VRAM と RAM の使用量、生成の速さ、CPU / GPU / メモリを、トレイからすぐ確認できる無料の常駐モニター。見張り番のラマ、Larry がマスコット。
 
-Rust と GPUI で作っている。リポジトリ名の `ollama-guitop` は開発初期の名前で、アプリ名は `ollama-watchtower`。
+Rust と GPUI で作っている。**English:** ollama-watchtower is a small tray monitor for [Ollama](https://ollama.com), written in Rust with GPUI. It shows CPU, GPU, VRAM and system memory, plus the memory use and activity of each loaded model. The UI is currently in Japanese only. It has been run on Windows 11 with an NVIDIA GPU (on Windows, GPU readings are NVIDIA only); macOS and Linux builds are provided but untested on real machines. Unofficial project, not affiliated with Ollama.
 
-**English:** ollama-watchtower is a small tray monitor for [Ollama](https://ollama.com), written in Rust with GPUI. It shows CPU, GPU, VRAM and system memory, plus the memory use and activity of each loaded model. The UI is currently in Japanese only. It has been run on Windows 11 with an NVIDIA GPU (on Windows, GPU readings are NVIDIA only); macOS and Linux builds are provided but untested on real machines. Unofficial project, not affiliated with Ollama.
-
-**[紹介ページ](https://equinox79.github.io/ollama-guitop/)** · **[ダウンロード](https://github.com/equinox79/ollama-guitop/releases/latest)** · **[変更履歴](https://github.com/equinox79/ollama-guitop/releases)**
+**[紹介ページ](https://equinox79.github.io/ollama-watchtower/)** · **[ダウンロード](https://github.com/equinox79/ollama-watchtower/releases/latest)** · **[変更履歴](https://github.com/equinox79/ollama-watchtower/releases)**
 
 ## 画面
 
@@ -29,7 +27,7 @@ Rust と GPUI で作っている。リポジトリ名の `ollama-guitop` は開�
 
 ## 導入と起動
 
-[最新のリリース](https://github.com/equinox79/ollama-guitop/releases/latest) から、OS に合ったファイルをダウンロードして展開し、実行ファイルを起動する。
+[最新のリリース](https://github.com/equinox79/ollama-watchtower/releases/latest) から、OS に合ったファイルをダウンロードして展開し、実行ファイルを起動する。
 
 | OS | ファイル | 実行ファイル |
 |---|---|---|
@@ -127,11 +125,11 @@ Get-FileHash .\ollama-watchtower-*-windows-x64.zip -Algorithm SHA256
 [rustup](https://rustup.rs) を入れる。Rust のバージョンは `rust-toolchain.toml` により自動で選ばれる。Linux では、[build.yml](.github/workflows/build.yml) の `Linux packages` にあるパッケージも必要。
 
 ```powershell
-git clone https://github.com/equinox79/ollama-guitop.git
+git clone https://github.com/equinox79/ollama-watchtower.git
 ```
 
 ```powershell
-cd ollama-guitop
+cd ollama-watchtower
 ```
 
 ```powershell

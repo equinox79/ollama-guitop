@@ -5,8 +5,8 @@
 <meta property="og:title" content="ollama-watchtower — そのモデル、GPU に載っていますか？">
 <meta property="og:description" content="Ollama の VRAM と RAM の使用量、生成の速さをトレイからすぐ確認できる無料の常駐モニターです。">
 <meta property="og:type" content="website">
-<meta property="og:url" content="https://equinox79.github.io/ollama-guitop/">
-<meta property="og:image" content="https://equinox79.github.io/ollama-guitop/img/banner.png">
+<meta property="og:url" content="https://equinox79.github.io/ollama-watchtower/">
+<meta property="og:image" content="https://equinox79.github.io/ollama-watchtower/img/banner.png">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>ollama-watchtower — ローカル LLM の見張り台</title>
@@ -81,13 +81,13 @@
 
 <div class="wrap">
   <nav><img src="img/icon.png" width="36" height="36" alt=""> ollama-watchtower
-    <span class="links"><a href="https://github.com/equinox79/ollama-guitop/releases/latest">ダウンロード</a><a href="https://github.com/equinox79/ollama-guitop">GitHub</a></span>
+    <span class="links"><a href="https://github.com/equinox79/ollama-watchtower/releases/latest">ダウンロード</a><a href="https://github.com/equinox79/ollama-watchtower">GitHub</a></span>
   </nav>
   <header class="hero">
     <div>
       <h1><span>そのモデル、</span><span>GPU に載っていますか？</span></h1>
       <p class="lead">見張り番のラマ、Larry が、Ollama の VRAM と RAM の使用量、生成の速さをトレイから知らせます。</p>
-      <a class="button" data-download href="https://github.com/equinox79/ollama-guitop/releases/latest">Windows 版をダウンロード (無料)</a>
+      <a class="button" data-download href="https://github.com/equinox79/ollama-watchtower/releases/latest">Windows 版をダウンロード (無料)</a>
       <p class="note">手元の PC で LLM を動かすソフト <a href="https://ollama.com/download">Ollama</a> と一緒に使います。<br><a href="#start" data-others>macOS と Linux の版</a>もあります (実機では確認していません)。</p>
     </div>
     <img class="tower" src="img/watchtower.jpg" width="780" height="1128" alt="見張り台の上から双眼鏡で見張るラマ">
@@ -194,7 +194,7 @@
         <h4>熱い</h4><p>GPU か CPU の温度が高くなっています。</p>
       </figure>
     </div>
-    <p class="more"><a href="https://github.com/equinox79/ollama-guitop#ラリーモード">ほかの状態と条件を見る</a></p>
+    <p class="more"><a href="https://github.com/equinox79/ollama-watchtower#ラリーモード">ほかの状態と条件を見る</a></p>
   </div>
 </section>
 
@@ -212,8 +212,8 @@
 <section id="start" class="soft">
   <div class="wrap">
       <h2>あなたのパソコンにラリーを派遣しましょう</h2>
-      <p><a class="button" data-download href="https://github.com/equinox79/ollama-guitop/releases/latest">Windows 版をダウンロード (無料)</a></p>
-      <p class="note"><a href="https://github.com/equinox79/ollama-guitop/releases/latest">ほかの OS のファイルを選ぶ</a></p>
+      <p><a class="button" data-download href="https://github.com/equinox79/ollama-watchtower/releases/latest">Windows 版をダウンロード (無料)</a></p>
+      <p class="note"><a href="https://github.com/equinox79/ollama-watchtower/releases/latest">ほかの OS のファイルを選ぶ</a></p>
       <p>先に <a href="https://ollama.com/download">Ollama</a> を入れて、起動しておいてください。次に、OS に合ったファイルを展開して、実行ファイルを起動します。</p>
       <table style="margin-bottom:16px;">
         <tr><th>OS</th><th>ファイル名の末尾</th><th>GPU の表示</th><th>動作確認</th></tr>
@@ -227,13 +227,13 @@
       <p>トレイのアイコンを左クリックすると開閉します。右クリックのメニューから「位置をリセット」「ログイン時に起動」「終了」を選べます。</p>
       <p>ソースからビルドする場合は、Rust (rustup) を入れて次を実行します。</p>
       <pre><code>cargo run --release</code></pre>
-      <p>詳しい使い方は <a href="https://github.com/equinox79/ollama-guitop#readme">README</a> にあります。生成中の判定と tok/s は Ollama の公開 API ではない情報を使うため、Ollama の更新で表示できなくなることがあります。Linux の Wayland では、窓の位置を指定できません。</p>
+      <p>詳しい使い方は <a href="https://github.com/equinox79/ollama-watchtower#readme">README</a> にあります。生成中の判定と tok/s は Ollama の公開 API ではない情報を使うため、Ollama の更新で表示できなくなることがあります。Linux の Wayland では、窓の位置を指定できません。</p>
   </div>
 </section>
 
 <footer class="wrap">
   ollama-watchtower は非公式のツールです。Ollama の開発元とは関係ありません。MIT ライセンスで公開しています。
-  <br><a href="https://github.com/equinox79/ollama-guitop#readme">README (GitHub)</a>
+  <br><a href="https://github.com/equinox79/ollama-watchtower#readme">README (GitHub)</a>
 </footer>
 
 <script>
@@ -259,7 +259,7 @@
     others.nextSibling.textContent = 'もあります。この OS 版は、実機では確認していません。';
   }
   // 配布ファイル名には版が入るので、最新版の URL は GitHub に問い合わせる
-  fetch('https://api.github.com/repos/equinox79/ollama-guitop/releases/latest')
+  fetch('https://api.github.com/repos/equinox79/ollama-watchtower/releases/latest')
     .then(r => r.ok ? r.json() : Promise.reject(r.status))
     .then(release => {
       const asset = release.assets.find(a => a.name.endsWith(build.file));
