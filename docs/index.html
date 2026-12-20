@@ -166,7 +166,15 @@
   <div class="wrap">
     <h2>使い始める</h2>
     <p><a class="button" href="https://github.com/equinox79/ollama-guitop/releases/latest">最新版をダウンロード</a></p>
-    <p>起動中の Ollama が必要です。展開して、実行ファイルを起動してください。署名はしていないため、OS が警告を出すことがあります。</p>
+    <p>起動中の Ollama が必要です。OS に合ったファイルを展開して、実行ファイルを起動してください。</p>
+    <table style="margin-bottom:16px;">
+      <tr><th>OS</th><th>ファイル名の末尾</th><th>動作確認</th></tr>
+      <tr><td>Windows (x64)</td><td><code>windows-x64.zip</code></td><td>Windows 11 + NVIDIA で確認</td></tr>
+      <tr><td>macOS (Apple Silicon)</td><td><code>macos-arm64.tar.gz</code></td><td>実機では未確認</td></tr>
+      <tr><td>Linux (x64)</td><td><code>linux-x64.tar.gz</code></td><td>実機では未確認</td></tr>
+    </table>
+    <p>コード署名がないため、初回に OS の警告が出ることがあります。Windows で「Windows によって PC が保護されました」と出たら、「詳細情報」→「実行」で起動できます。macOS では「システム設定」→「プライバシーとセキュリティ」の「このまま開く」を使います (実機では未確認)。Linux では GTK 3 などの実行時ライブラリが必要です (実機では未確認)。</p>
+    <p>同じリリースの <code>SHA256SUMS.txt</code> で、ファイルが同じことを確かめられます。</p>
     <p>ソースからビルドする場合は、Rust (rustup) を入れて次を実行します。必要な Rust のバージョンは <code>rust-toolchain.toml</code> により自動で選ばれます。</p>
     <pre><code>cargo run --release</code></pre>
     <p>見出しの「詳細」「小型」「ラリー」で表示を切り替えます。見出しをドラッグすると移動できます。トレイのアイコンを左クリックで開閉し、右クリックのメニューから

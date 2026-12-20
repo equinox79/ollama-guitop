@@ -10,7 +10,7 @@ Ollama のモデルと CPU / GPU / VRAM / メモリを見る常駐モニター�
 
 展開して、実行ファイルを起動してください。起動中の Ollama が必要です。
 
-- 署名はしていません。Windows の SmartScreen や macOS の Gatekeeper が警告を出すことがあります。
+- 署名はしていません。Windows で「Windows によって PC が保護されました」と出たら、「詳細情報」→「実行」で起動できます。macOS の Gatekeeper も警告を出すことがあります。
 - Linux では GTK 3、libayatana-appindicator3、libxdo などの実行時ライブラリが必要です。
 
 `SHA256SUMS.txt` でファイルを確認できます。
