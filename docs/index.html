@@ -123,13 +123,13 @@
     <div class="interview">
       <div>
     <h3>どんな仕事をしていますか？ どんな情報を監視しているのですか？</h3>
-    <p class="a"><b>ラリー</b>「見張り台から、Ollama を 1 秒ごとに見ているよ。どのモデルがメモリに載っているか、生成中か待機中か、どれくらいの速さ (tok/s) か、あとどれくらいで降りるか。PC のほうは、CPU、GPU、VRAM、システムメモリ、それに温度と電力だね。Windows で GPU の値が分かるのは、NVIDIA だけなんだ。」</p>
+    <p class="a"><b>ラリー</b>「Ollama の見張りだよ。どのモデルが載っているか、どれくらい速いか、PC が苦しくないか。首が長いのは、VRAM の残りをのぞくためなんだ。」</p>
 
     <h3>あなたが描いたグラフから何が分かるの？</h3>
-    <p class="a"><b>ラリー</b>「丸いゲージは今の使用率、下の折れ線は直近 1 分の動きだよ。モデルのバーは、紫が VRAM、水色が RAM。全部水色なら、CPU だけで動いている。一部だけ CPU 側にいるときは、詳細モードに『（一部CPU）』と出るんだ。GPU に全部載っていても水色は少し出るから、そこは慌てないで。システムメモリのバーを見れば、そのうち Ollama がどれだけ使っているかも分かるよ。」</p>
+    <p class="a"><b>ラリー</b>「紫は VRAM、水色は RAM。水色ばかりなら、GPU がサボって CPU が残業しているよ。」</p>
 
     <h3>あなたが特に気をつけていることは？</h3>
-    <p class="a"><b>ラリー</b>「分からないことを、分かったふりしないことだね。メモリ量はモデルを動かすプロセスから直接測るけれど、測れないときは『Ollama報告値』と書く (macOS はいつもこれ)。それから、アプリがつなぐのは指定した Ollama だけ。<code>OLLAMA_HOST</code> で別のマシンも見られるけれど、そのときも CPU、GPU、システムメモリは僕がいる PC の値だから、気をつけて。」</p>
+    <p class="a"><b>ラリー</b>「分からないことを、分かったふりしないこと。測れないときは『Ollama報告値』と正直に書くよ。あと、眠そうに見えるのは省電力モードだからね。」</p>
       </div>
       <img class="illust" src="img/interview.webp" width="1152" height="864" loading="lazy" alt="肘掛け椅子に座るラリーに、記者がマイクを向けてインタビューしている絵">
     </div>
@@ -211,7 +211,7 @@
 
 <section id="start" class="soft">
   <div class="wrap">
-      <h2>あなたのパソコンにラリーを派遣しましょう</h2>
+      <h2>あなたのマシンにラリーを派遣しましょう</h2>
       <p><a class="button" data-download href="https://github.com/equinox79/ollama-watchtower/releases/latest">Windows 版をダウンロード (無料)</a></p>
       <p class="note"><a href="https://github.com/equinox79/ollama-watchtower/releases/latest">ほかの OS のファイルを選ぶ</a></p>
       <p>先に <a href="https://ollama.com/download">Ollama</a> を入れて、起動しておいてください。次に、OS に合ったファイルを展開して、実行ファイルを起動します。</p>
@@ -222,7 +222,16 @@
         <tr><td>Linux (x64)</td><td><code>linux-x64.tar.gz</code></td><td>NVIDIA、AMD</td><td>ビルドとテストのみです</td></tr>
       </table>
       <p>Windows の AMD や Intel の GPU では、GPU の使用率、温度、VRAM の合計は表示されません。CPU、システムメモリ、ロード中のモデルは表示します。</p>
-      <p>コード署名がないため、初回に OS の警告が出ることがあります。Windows で「Windows によって PC が保護されました」と出たら、「詳細情報」→「実行」で起動できます。macOS では「システム設定」→「プライバシーとセキュリティ」の「このまま開く」を使います (実機では確認していません)。Linux では GTK 3 などの実行時ライブラリが必要です (実機では確認していません)。</p>
+      <p>コード署名がないため、初回に OS の警告が出ることがあります。Windows で「Windows によって PC が保護されました」と出たら、「詳細情報」→「実行」で起動できます。Linux では GTK 3 などの実行時ライブラリが必要です (実機では確認していません)。</p>
+      <h3>macOS で開く</h3>
+      <p>「"ollama-watchtower"は開いていません」と出たら、「ゴミ箱に入れる」は押さずに、次の手順で開きます。</p>
+      <ol>
+        <li>「完了」を押します。</li>
+        <li>「システム設定」→「プライバシーとセキュリティ」を開き、下の方にある「このまま開く」を押します。</li>
+      </ol>
+      <p>ターミナルを使う場合は、展開したフォルダーで次を実行します (実機では確認していません)。</p>
+      <pre><code>xattr -d com.apple.quarantine ./ollama-watchtower
+./ollama-watchtower</code></pre>
       <p>同じリリースの <code>SHA256SUMS.txt</code> で、ファイルが同じことを確かめられます。</p>
       <p>トレイのアイコンを左クリックすると開閉します。右クリックのメニューから「位置をリセット」「ログイン時に起動」「終了」を選べます。</p>
       <p>ソースからビルドする場合は、Rust (rustup) を入れて次を実行します。</p>
