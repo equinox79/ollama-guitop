@@ -56,7 +56,7 @@ pub fn start() -> UnboundedReceiver<Snapshot> {
             for (pid, p) in sys.processes() {
                 let name = p.name().to_string_lossy().to_lowercase();
                 // 自分の名前も "ollama" で始まるので除く
-                if Some(*pid) == me || name.starts_with("ollama-guitop") {
+                if Some(*pid) == me || name.starts_with("ollama-watch") {
                     continue;
                 }
                 // llama-server は他のアプリも使うので、Ollama が起動したものだけを数える

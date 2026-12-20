@@ -1,0 +1,171 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ollama-watchtower — ローカル LLM の見張り台</title>
+<meta name="description" content="Ollama のモデルと CPU / GPU / VRAM / メモリを見る常駐モニター。Rust と GPUI 製。">
+<link rel="icon" href="img/icon.png">
+<style>
+  :root { --ink:#17181c; --muted:#5c606b; --paper:#fff; --soft:#f4f4f2; --night:#14161d; --line:#17181c; }
+  * { box-sizing: border-box; }
+  body { margin:0; background:var(--paper); color:var(--ink); line-height:1.8;
+         font-family:"Segoe UI","Hiragino Sans","Noto Sans JP","Yu Gothic UI",sans-serif; }
+  .wrap { max-width:1040px; margin:0 auto; padding:0 24px; }
+  nav { display:flex; align-items:center; gap:12px; padding:18px 0; font-weight:700; }
+  nav img { width:36px; height:36px; }
+  .hero { display:grid; grid-template-columns:1.15fr .85fr; gap:40px; align-items:center; padding:24px 0 56px; }
+  .hero .logo { width:150px; height:150px; display:block; margin-bottom:16px; }
+  h1 { font-size:clamp(30px,5vw,50px); line-height:1.25; margin:0 0 12px; letter-spacing:-.01em; }
+  h2 { font-size:28px; line-height:1.35; margin:0 0 28px; }
+  h3 { font-size:17px; margin:0 0 6px; }
+  p { margin:0 0 12px; }
+  .lead { font-size:18px; color:var(--muted); }
+  .tower { width:100%; max-width:380px; justify-self:center; height:auto; }
+  .button { display:inline-block; margin-top:12px; padding:10px 22px; border:2px solid var(--line); border-radius:12px;
+            color:var(--ink); text-decoration:none; font-weight:700; }
+  .button:hover, .button:focus-visible { background:var(--ink); color:var(--paper); }
+  section { padding:64px 0; }
+  .night { background:var(--night); color:#e8eaf0; }
+  .night p, .night figcaption { color:#9aa2b6; }
+  .shots { display:flex; flex-wrap:wrap; gap:40px; align-items:flex-start; justify-content:center; }
+  figure { margin:0; }
+  figure img { display:block; max-width:100%; height:auto; border-radius:14px; box-shadow:0 18px 50px rgba(0,0,0,.45); }
+  figcaption { margin-top:14px; font-size:14px; max-width:460px; }
+  .cards { display:grid; grid-template-columns:repeat(auto-fit,minmax(270px,1fr)); gap:18px; }
+  .card { border:2px solid var(--line); border-radius:16px; padding:20px 22px; }
+  .card p { color:var(--muted); font-size:15px; margin:0; }
+  .soft { background:var(--soft); }
+  .light figure img { box-shadow:0 12px 36px rgba(20,22,29,.14); }
+  .poses { display:grid; grid-template-columns:repeat(3,1fr); gap:36px 28px; text-align:center; }
+  .pose svg { display:block; width:auto; height:240px; max-width:100%; margin:0 auto 10px; }
+  .pose p { color:var(--muted); font-size:15px; margin:0; }
+  @media (max-width:760px) { .poses { grid-template-columns:repeat(2,1fr); } .pose svg { height:170px; } }
+  pre { background:var(--night); color:#e8eaf0; padding:18px 20px; border-radius:12px; overflow-x:auto; font-size:14px; }
+  code { font-family:Consolas,"SFMono-Regular",Menlo,monospace; }
+  table { border-collapse:collapse; width:100%; font-size:15px; }
+  th, td { text-align:left; padding:10px 8px; border-bottom:1px solid #d5d5d0; vertical-align:top; }
+  footer { padding:32px 0 48px; font-size:13px; color:var(--muted); }
+  @media (max-width:760px) { .hero { grid-template-columns:1fr; } }
+</style>
+</head>
+<body>
+
+<div class="wrap">
+  <nav><img src="img/icon.png" alt=""> ollama-watchtower</nav>
+  <header class="hero">
+    <div>
+      <img class="logo" src="img/logo.png" alt="ollama-watchtower のロゴ。双眼鏡をのぞく Larry">
+      <h1>ローカル LLM を、<br>見張り台から。</h1>
+      <p class="lead">見張り番のラマ、Larry が Ollama のモデルと、CPU・GPU・VRAM・メモリを見守る常駐モニターです。
+        トレイに置いておき、見たいときだけ開きます。</p>
+      <a class="button" href="#start">使い始める</a>
+    </div>
+    <img class="tower" src="img/watchtower.png" width="780" height="1128" alt="見張り台の上から双眼鏡で見張るラマ">
+  </header>
+</div>
+
+<section class="night">
+  <div class="wrap">
+    <h2>詳しく見る。小さく置く。</h2>
+    <div class="shots">
+      <figure>
+        <img src="img/detail.png" width="460" height="570" alt="詳細モード。CPU、GPU、VRAM の円形ゲージ、システムメモリ、ロード中の 2 モデル">
+        <figcaption>詳細モード。円形ゲージと直近 1 分の推移、温度と電力、メモリの内訳まで表示します。</figcaption>
+      </figure>
+      <figure>
+        <img src="img/compact.png" width="340" height="275" alt="小型モード。4 本のバーとロード中の 2 モデル">
+        <figcaption>小型モード。モデルの数に合わせて高さが変わります。<br>選んだモードは次の起動でも使います。</figcaption>
+      </figure>
+    </div>
+  </div>
+</section>
+
+<section>
+  <div class="wrap">
+    <h2>見張り番の Larry</h2>
+    <div class="poses">
+      <figure class="pose">
+        <svg viewBox="95 40 270 372" role="img" aria-label="Larry: 見張り中"><image href="img/larry.webp" width="1152" height="864"/></svg>
+        <h3>見張り中</h3><p>いつもトレイから見ています。</p>
+      </figure>
+      <figure class="pose">
+        <svg viewBox="430 98 300 314" role="img" aria-label="Larry: 計測中"><image href="img/larry.webp" width="1152" height="864"/></svg>
+        <h3>計測中</h3><p>CPU・GPU・VRAM を 1 秒ごとに確認します。</p>
+      </figure>
+      <figure class="pose">
+        <svg viewBox="795 65 280 347" role="img" aria-label="Larry: 荷物が重い"><image href="img/larry.webp" width="1152" height="864"/></svg>
+        <h3>荷物が重い</h3><p>モデルが載ると、VRAM と RAM の内訳を出します。</p>
+      </figure>
+      <figure class="pose">
+        <svg viewBox="75 480 300 312" role="img" aria-label="Larry: グラフが急上昇"><image href="img/larry.webp" width="1152" height="864"/></svg>
+        <h3>グラフが急上昇</h3><p>生成が始まると、ゲージと折れ線が跳ね上がります。</p>
+      </figure>
+      <figure class="pose">
+        <svg viewBox="440 485 280 307" role="img" aria-label="Larry: 異常なし"><image href="img/larry.webp" width="1152" height="864"/></svg>
+        <h3>異常なし</h3><p>Ollama が稼働中なら、点は緑です。</p>
+      </figure>
+      <figure class="pose">
+        <svg viewBox="808 488 262 304" role="img" aria-label="Larry: ひと休み"><image href="img/larry.webp" width="1152" height="864"/></svg>
+        <h3>ひと休み</h3><p>待機中のモデルは、解放までの時間が分かります。</p>
+      </figure>
+    </div>
+  </div>
+</section>
+
+<section class="soft">
+  <div class="wrap">
+    <h2>明るい画面も</h2>
+    <p>見出しのボタンで、OS に合わせる・ライト・ダークを切り替えられます。</p>
+    <div class="shots light">
+      <figure><img src="img/detail-light.png" width="460" height="570" alt="ライトモードの詳細表示"></figure>
+      <figure><img src="img/compact-light.png" width="340" height="275" alt="ライトモードの小型表示"></figure>
+    </div>
+  </div>
+</section>
+
+<section>
+  <div class="wrap">
+    <h2>見張れること</h2>
+    <div class="cards">
+      <div class="card"><h3>生成の速さ</h3><p>モデルごとに、生成中か待機中かを表示します。生成中は tok/s も出ます。</p></div>
+      <div class="card"><h3>実際のメモリ使用量</h3><p>実行プロセスの VRAM と RAM を測ります。測れない環境では Ollama の報告値と分かる形で表示します。</p></div>
+      <div class="card"><h3>CPU への退避</h3><p>バーの紫は VRAM、水色は RAM です。CPU で動いているモデルは、水色だけになります。</p></div>
+      <div class="card"><h3>解放までの時間</h3><p>コンテキスト長と、モデルがメモリから降りるまでの残り時間が分かります。</p></div>
+      <div class="card"><h3>常駐に向いた作り</h3><p>ログイン時の自動起動、窓の位置の記憶、複数モニターに対応しています。</p></div>
+      <div class="card"><h3>手元で完結</h3><p>接続先は Ollama だけです。既定では同じマシンを見ます。<code>OLLAMA_HOST</code> で変えられます。</p></div>
+    </div>
+  </div>
+</section>
+
+<section class="soft" id="start">
+  <div class="wrap">
+    <h2>使い始める</h2>
+    <p>いまはソースからのビルドで使います。Rust (rustup) と、起動中の Ollama が必要です。
+      必要な Rust のバージョンは <code>rust-toolchain.toml</code> により自動で選ばれます。</p>
+    <pre><code>cargo run --release</code></pre>
+    <p>見出しをドラッグすると移動できます。トレイのアイコンを左クリックで開閉し、右クリックのメニューから
+      「位置をリセット」「ログイン時に起動」「終了」を選べます。見出しのボタンで配色を切り替えます。</p>
+  </div>
+</section>
+
+<section>
+  <div class="wrap">
+    <h2>対応状況</h2>
+    <table>
+      <tr><th>OS</th><th>状況</th></tr>
+      <tr><td>Windows 11</td><td>NVIDIA の GPU で動作を確認しています。</td></tr>
+      <tr><td>macOS</td><td>ビルドとテストは通っています。実機での動作は未確認です。モデルのメモリは Ollama の報告値になります。</td></tr>
+      <tr><td>Linux</td><td>ビルドとテストは通っています。実機での動作は未確認です。Wayland では窓の位置を指定できません。</td></tr>
+    </table>
+    <p style="margin-top:20px; color:var(--muted); font-size:14px;">
+      生成中の判定と tok/s は Ollama の公開 API ではない情報を使うため、Ollama の更新で表示できなくなることがあります。</p>
+  </div>
+</section>
+
+<footer class="wrap">
+  ollama-watchtower は非公式のツールです。Ollama の開発元とは関係ありません。
+</footer>
+
+</body>
+</html>

@@ -2,7 +2,7 @@
 //! Windows は HKCU の Run、macOS は LaunchAgents、Linux は XDG autostart に登録する。
 //! 登録するのは今の実行ファイルの場所なので、移動したら登録し直す
 
-const NAME: &str = "ollama-guitop";
+const NAME: &str = "ollama-watchtower";
 
 pub fn enabled() -> bool {
     os::enabled(NAME)
@@ -133,7 +133,7 @@ mod tests {
     /// 本物の登録に触れないよう、別の名前で登録して消す
     #[test]
     fn register_and_remove() {
-        let name = "ollama-guitop-test";
+        let name = "ollama-watchtower-test";
         os::set(name, true).unwrap();
         assert!(os::enabled(name));
         os::set(name, false).unwrap();

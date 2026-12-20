@@ -4,6 +4,8 @@ use std::path::PathBuf;
 
 use serde::{Deserialize, Serialize};
 
+use crate::theme::Theme;
+
 #[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Settings {
@@ -11,6 +13,7 @@ pub struct Settings {
     pub compact: bool,
     /// 窓の右下の位置（画面全体の座標。Windows は物理ピクセル）。None はトレイの近く
     pub position: Option<(i32, i32)>,
+    pub theme: Theme,
 }
 
 impl Settings {
@@ -53,7 +56,7 @@ fn path() -> Option<PathBuf> {
     } else {
         var("XDG_CONFIG_HOME").or_else(|| Some(var("HOME")?.join(".config")))?
     };
-    Some(base.join("ollama-guitop").join("settings.json"))
+    Some(base.join("ollama-watchtower").join("settings.json"))
 }
 
 #[cfg(test)]

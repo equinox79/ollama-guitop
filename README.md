@@ -1,4 +1,6 @@
-# ollama-guitop
+# ollama-watchtower
+
+![ollama-watchtower: 見張り台から双眼鏡で見張るラマ](assets/banner.png)
 
 Ollama と CPU / GPU / メモリを見る常駐モニター (Rust + GPUI)。
 
@@ -12,7 +14,13 @@ cargo run --release
 | `--hidden` | 開かずに常駐する |
 | `--pinned` | 固定した状態で開く (画面の「固定」ボタンと同じ) |
 
-画面の「詳細」「小型」で表示を切り替える。最後に使ったモードは OS の設定フォルダーの `ollama-guitop/settings.json` (Windows は `%APPDATA%`) に保存し、次の起動でも使う。小型は、ロード中のモデル数に合わせて高さが変わる。
+見出しの ☀ / ☾ で、ライトとダークを切り替える (一度も押さなければ OS の設定に合わせる)。詳細モードのモデルの「合計」は、VRAM と RAM を足した値。
+
+紹介ページは [docs/index.html](docs/index.html)。マスコットは見張り番のラマ、Larry。
+
+バーの色は、紫が VRAM、水色が RAM (システムメモリのバーでは Ollama の分)、灰色がその他。緑と黄はモデルの状態 (生成中・待機中)。
+
+画面の「詳細」「小型」で表示を切り替える。最後に使ったモードは OS の設定フォルダーの `ollama-watchtower/settings.json` (Windows は `%APPDATA%`) に保存し、次の起動でも使う。小型は、ロード中のモデル数に合わせて高さが変わる。
 
 トレイのメニューの「ログイン時に起動」で、自動起動を切り替える (起動時は `--hidden`)。登録するのはその時点の実行ファイルの場所なので、移動したら切り替え直す。
 

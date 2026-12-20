@@ -72,31 +72,9 @@ fn build() -> Option<TrayIcon> {
     let mut b = TrayIconBuilder::new()
         .with_menu(Box::new(menu))
         .with_menu_on_left_click(false)
-        .with_tooltip("Ollama Monitor");
-    if let Ok(icon) = Icon::from_rgba(icon_pixels(32), 32, 32) {
+        .with_tooltip("Ollama Watchtower");
+    if let Ok(icon) = Icon::from_rgba(include_bytes!("../assets/tray-32.rgba").to_vec(), 32, 32) {
         b = b.with_icon(icon);
     }
     b.build().inspect_err(|e| eprintln!("tray: {e}")).ok()
-}
-
-/// 青から紫の角丸の地に、白い輪
-fn icon_pixels(n: u32) -> Vec<u8> {
-    let half = n as f32 / 2.;
-    let radius = n as f32 / 4.;
-    let mut out = Vec::with_capacity((n * n * 4) as usize);
-    for y in 0..n {
-        for x in 0..n {
-            let (dx, dy) = (x as f32 + 0.5 - half, y as f32 + 0.5 - half);
-            let corner = (dx.abs() - (half - radius)).max(0.).hypot((dy.abs() - (half - radius)).max(0.));
-            let alpha = (radius - corner + 0.5).clamp(0., 1.);
-            let ring = (n as f32 * 0.09 - (dx.hypot(dy) - n as f32 * 0.24).abs() + 0.5).clamp(0., 1.);
-            let t = x as f32 / n as f32;
-            for (from, to) in [(0x4b, 0x7c), (0x8d, 0x5c), (0xff, 0xff)] {
-                let base = from as f32 + (to - from) as f32 * t;
-                out.push((base + (255. - base) * ring) as u8);
-            }
-            out.push((alpha * 255.) as u8);
-        }
-    }
-    out
 }

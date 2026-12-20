@@ -11,6 +11,7 @@ mod gpu_procs;
 mod ollama;
 mod sampler;
 mod settings;
+mod theme;
 mod tray;
 mod ui;
 mod window;
@@ -89,7 +90,7 @@ fn open(cx: &mut App) {
         is_movable: true,
         // Windows は、位置と大きさを決めてから出す
         show: !cfg!(windows),
-        app_id: Some("ollama-guitop".into()),
+        app_id: Some("ollama-watchtower".into()),
         ..Default::default()
     };
     let opened = cx.open_window(options, |window, cx| {
@@ -165,7 +166,9 @@ fn main() {
         let monitor = cx.new(|_| {
             let mut m = ui::Monitor::default();
             m.pinned = pinned;
-            m.compact = settings::Settings::load().compact;
+            let saved = settings::Settings::load();
+            m.compact = saved.compact;
+            m.theme = saved.theme;
             m
         });
         cx.set_global(Shell { monitor: monitor.clone(), window: None, opening: false, lost_focus: None });
@@ -191,7 +194,7 @@ fn main() {
         let mut samples = sampler::start();
         cx.spawn(async move |cx| {
             while let Some(snap) = samples.next().await {
-                let mut tip = format!("Ollama Monitor\nCPU {:.0}%", snap.cpu);
+                let mut tip = format!("Ollama Watchtower\nCPU {:.0}%", snap.cpu);
                 if let Some(g) = &snap.gpu {
                     tip += &format!("  GPU {:.0}%", g.util);
                 }

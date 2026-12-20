@@ -1,8 +1,11 @@
 [package]
-name = "ollama-guitop"
+name = "ollama-watchtower"
 version = "0.1.0"
 edition = "2024"
 description = "Ollama と CPU / GPU / メモリを見る常駐モニター (GPUI)"
+
+[build-dependencies]
+winresource = "0.1"
 
 [dependencies]
 # GPUI は crates.io 版が古いので Zed リポジトリのリビジョンに固定する

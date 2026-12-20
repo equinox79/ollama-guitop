@@ -151,6 +151,8 @@ impl Client {
                 .map(|t| (t.with_timezone(&chrono::Utc) - now).num_seconds());
             out.push(Model { name: m.name, size: m.size, size_vram: m.size_vram, context: m.context_length, expires_in, activity, measured });
         }
+        // /api/ps の順は使うたびに変わるので、カードが入れ替わらないように名前順にする
+        out.sort_by(|a, b| a.name.cmp(&b.name));
         Some(out)
     }
 

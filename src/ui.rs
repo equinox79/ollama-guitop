@@ -2,33 +2,26 @@
 
 use std::collections::VecDeque;
 use std::f32::consts::TAU;
+use std::sync::{Arc, LazyLock};
 use std::time::Duration;
 
 use gpui::{
-    Background, Context, Entity, FontWeight, LineCap, LineJoin, MouseButton, PathBuilder, PathStyle, Pixels, Point,
-    SharedString, Size, StrokeOptions, Window, WindowControlArea, canvas, div, linear_color_stop, linear_gradient, point,
+    Background, Context, Entity, FontWeight, Image, ImageFormat, img, LineCap, LineJoin, MouseButton, PathBuilder, PathStyle, Pixels, Point,
+    SharedString, Size, StrokeOptions, Window, WindowAppearance, WindowControlArea, canvas, div, point,
     prelude::*, px, relative, rgb, rgba,
 };
 
 use crate::ollama::{Activity, Memory, Model};
 use crate::sampler::Snapshot;
+use crate::theme::{Theme, light_now, pal, set_light};
 use crate::settings::Settings;
 use crate::window::{COMPACT_GAP, COMPACT_MODEL, Placed, anchor, fit, place, wanted_size};
 
 const HISTORY: usize = 60;
 
-const BG: u32 = 0x14161d;
-const CARD: u32 = 0x1d2029;
-const LINE: u32 = 0x2c303c;
-const TRACK: u32 = 0x282d3a;
-const TEXT: u32 = 0xe8eaf0;
-const MUTED: u32 = 0x8b93a7;
-const BLUE: u32 = 0x4b8dff;
-const GREEN: u32 = 0x3ddc84;
-const PURPLE: u32 = 0xb58cff;
-const YELLOW: u32 = 0xf5c542;
-const RED: u32 = 0xff6b6b;
-const GRAY: u32 = 0x5b6780;
+/// 見出しのアイコン
+static LOGO: LazyLock<Arc<Image>> =
+    LazyLock::new(|| Arc::new(Image::from_bytes(ImageFormat::Png, include_bytes!("../assets/icon-48.png").to_vec())));
 
 /// 画面に出す値と、グラフ用の直近の履歴。窓を閉じている間も更新する
 #[derive(Default)]
@@ -40,6 +33,7 @@ pub struct Monitor {
     /// 固定中は、他の窓を触っても閉じない
     pub pinned: bool,
     pub compact: bool,
+    pub theme: Theme,
 }
 
 impl Monitor {
@@ -77,6 +71,7 @@ pub struct Popover {
 impl Popover {
     pub fn new(monitor: Entity<Monitor>, window: &mut Window, cx: &mut Context<Self>) -> Self {
         cx.observe(&monitor, |_, _, cx| cx.notify()).detach();
+        cx.observe_window_appearance(window, |_, _, cx| cx.notify()).detach();
         // 常駐ポップオーバーなので、他の窓に移ったら閉じる
         cx.observe_window_activation(window, |this, window, cx| {
             if window.is_window_active() {
@@ -98,7 +93,9 @@ impl Popover {
 
 impl Render for Popover {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let system_is_light = matches!(window.appearance(), WindowAppearance::Light | WindowAppearance::VibrantLight);
         let m = self.monitor.read(cx);
+        set_light(m.theme.is_light(system_is_light));
         let (compact, wanted) = (m.compact, wanted_size(m.compact, m.model_count()));
         if wanted != self.size {
             self.size = wanted;
@@ -109,8 +106,8 @@ impl Render for Popover {
             .size_full()
             .flex()
             .flex_col()
-            .bg(rgb(BG))
-            .text_color(rgb(TEXT))
+            .bg(rgb(pal().bg))
+            .text_color(rgb(pal().text))
             .text_size(px(12.))
             .when(cfg!(windows), |d| d.font_family("Segoe UI"));
         let m = self.monitor.read(cx);
@@ -121,7 +118,7 @@ impl Render for Popover {
                 .p(px(12.))
                 .child(header)
                 .child(compact_meters(s))
-                .child(div().flex_none().h(px(1.)).bg(rgb(LINE)))
+                .child(div().flex_none().h(px(1.)).bg(rgb(pal().line)))
                 .child(compact_models(s));
         }
         let gpu = s.gpu.as_ref();
@@ -152,12 +149,12 @@ impl Render for Popover {
                 div()
                     .flex()
                     .gap(px(10.))
-                    .child(gauge("CPU", Some(s.cpu / 100.), BLUE, cpu_sub, &m.cpu))
-                    .child(gauge("GPU", gpu.map(|g| g.util / 100.), GREEN, gpu_sub, &m.gpu))
+                    .child(gauge("CPU", Some(s.cpu / 100.), pal().blue, cpu_sub, &m.cpu))
+                    .child(gauge("GPU", gpu.map(|g| g.util / 100.), pal().green, gpu_sub, &m.gpu))
                     .child(gauge(
                         "VRAM",
                         gpu.filter(|g| g.vram_total > 0).map(|g| ratio(g.vram_used, g.vram_total)),
-                        PURPLE,
+                        pal().purple,
                         vram_sub,
                         &m.vram,
                     )),
@@ -169,8 +166,8 @@ impl Render for Popover {
                     .flex()
                     .justify_between()
                     .text_size(px(11.))
-                    .text_color(rgb(GRAY))
-                    .child(format!("{} · 更新 1秒間隔", s.host))
+                    .text_color(rgb(pal().gray))
+                    .child(format!("{} {} · 更新 1秒間隔", if s.models.is_some() { "稼働中" } else { "停止中" }, s.host))
                     .child("トレイ常駐 · クリックで開閉"),
             )
     }
@@ -187,15 +184,16 @@ impl Popover {
             String::from(if online { "稼働中" } else { "停止中" })
         };
         let button = |id: &'static str, label: &'static str, on: bool| {
+            // 見出しに収まるように、横の余白は小さめ
             div()
                 .id(id)
                 .px(px(7.))
                 .py(px(2.))
                 .rounded(px(6.))
-                .text_color(rgb(if on { BLUE } else { MUTED }))
-                .when(on, |d| d.bg(rgba(0x4b8dff26)))
+                .text_color(rgb(if on { pal().blue } else { pal().muted }))
+                .when(on, |d| d.bg(rgba((pal().blue << 8) | 0x26)))
                 .cursor_pointer()
-                .hover(|d| d.bg(rgb(TRACK)))
+                .hover(|d| d.bg(rgb(pal().track)))
                 .occlude()
                 .child(label)
         };
@@ -205,8 +203,8 @@ impl Popover {
                 .px(px(8.))
                 .py(px(1.))
                 .rounded(px(6.))
-                .text_color(rgb(if compact == value { 0xffffff } else { MUTED }))
-                .when(compact == value, |d| d.bg(rgb(BLUE)))
+                .text_color(rgb(if compact == value { 0xffffff } else { pal().muted }))
+                .when(compact == value, |d| d.bg(rgb(pal().blue)))
                 .cursor_pointer()
                 .child(label)
                 .on_click(cx.listener(move |this, _, _, cx| this.set_compact(value, cx)))
@@ -217,32 +215,21 @@ impl Popover {
             .gap(px(2.))
             .p(px(2.))
             .rounded(px(8.))
-            .bg(rgb(TRACK))
+            .bg(rgb(pal().track))
             .child(mode("detail", "詳細", false))
             .child(mode("compact", "小型", true));
         let title = if compact {
             // 小型では、稼働状態を見出しの代わりにする
-            div().flex().items_center().gap(px(8.)).child(dot(if online { GREEN } else { RED })).child(
-                div().text_color(rgb(MUTED)).text_size(px(13.)).child(format!("Ollama {status}")),
+            div().flex().items_center().gap(px(8.)).child(dot(if online { pal().green } else { pal().red })).child(
+                div().text_color(rgb(pal().muted)).text_size(px(13.)).child(format!("Ollama {status}")),
             )
         } else {
             div()
                 .flex()
                 .items_center()
                 .gap(px(8.))
-                .child(
-                    div()
-                        .size(px(26.))
-                        .flex()
-                        .items_center()
-                        .justify_center()
-                        .rounded(px(8.))
-                        .bg(gradient(90., BLUE, 0x7c5cff))
-                        .font_weight(FontWeight::BOLD)
-                        .text_size(px(15.))
-                        .child("O"),
-                )
-                .child(div().text_size(px(15.)).font_weight(FontWeight::BOLD).child("Ollama Monitor"))
+                .child(img(LOGO.clone()).size(px(28.)).flex_none())
+                .child(div().text_size(px(15.)).font_weight(FontWeight::BOLD).child("OWT"))
         };
         div()
             .flex()
@@ -260,10 +247,17 @@ impl Popover {
                     .on_mouse_down(MouseButton::Left, |_, window, _| window.start_window_move())
                     .child(title),
             )
-            .when(!compact, |d| {
-                d.child(dot(if online { GREEN } else { RED })).child(div().text_color(rgb(MUTED)).child(status.clone()))
-            })
+            // 詳細では点だけ。停止中かどうかは左下にも出す
+            .when(!compact, |d| d.child(dot(if online { pal().green } else { pal().red })))
             .child(modes)
+            .child(button("theme", if light_now() { "☀" } else { "☾" }, false).on_click(cx.listener(|this, _, _, cx| {
+                this.monitor.update(cx, |m, cx| {
+                    m.theme = Theme::toggled(light_now());
+                    let theme = m.theme;
+                    Settings::update(|s| s.theme = theme);
+                    cx.notify();
+                })
+            })))
             .child(button("pin", "固定", pinned).on_click(cx.listener(|this, _, _, cx| {
                 this.monitor.update(cx, |m, cx| {
                     m.pinned = !m.pinned;
@@ -309,7 +303,7 @@ fn compact_meters(s: &Snapshot) -> impl IntoElement {
             .flex()
             .items_center()
             .h(px(18.))
-            .child(div().w(px(46.)).text_color(rgb(MUTED)).child(label))
+            .child(div().w(px(46.)).text_color(rgb(pal().muted)).child(label))
             .child(div().flex_1().child(bar))
             .child(div().w(px(48.)).flex().justify_end().text_size(px(13.)).font_weight(FontWeight::BOLD).child(value))
     };
@@ -318,8 +312,8 @@ fn compact_meters(s: &Snapshot) -> impl IntoElement {
     let vram_share = gpu.map_or(0., |g| ratio(g.vram_used, g.vram_total));
     let ollama = s.mem_ollama.min(s.mem_used);
     let ram = bar(&[
-        (ratio(ollama, s.mem_total), gradient(90., BLUE, 0x7c5cff)),
-        (ratio(s.mem_used - ollama, s.mem_total), rgb(0x3b4358).into()),
+        (ratio(ollama, s.mem_total), rgb(pal().cyan).into()),
+        (ratio(s.mem_used - ollama, s.mem_total), rgb(pal().other).into()),
     ])
     .h(px(6.));
     div()
@@ -327,13 +321,13 @@ fn compact_meters(s: &Snapshot) -> impl IntoElement {
         .flex_col()
         .flex_none()
         .gap(px(6.))
-        .child(row("CPU", one(s.cpu / 100., BLUE), format!("{:.0}%", s.cpu)))
+        .child(row("CPU", one(s.cpu / 100., pal().blue), format!("{:.0}%", s.cpu)))
         .child(row(
             "GPU",
-            one(gpu.map_or(0., |g| g.util / 100.), GREEN),
+            one(gpu.map_or(0., |g| g.util / 100.), pal().green),
             gpu.map_or("—".into(), |g| format!("{:.0}%", g.util)),
         ))
-        .child(row("VRAM", one(vram_share, PURPLE), gpu.map_or("—".into(), |g| format!("{:.1}G", gib(g.vram_used)))))
+        .child(row("VRAM", one(vram_share, pal().purple), gpu.map_or("—".into(), |g| format!("{:.1}G", gib(g.vram_used)))))
         .child(row("RAM", ram, format!("{:.0}G", gib(s.mem_used))))
 }
 
@@ -354,15 +348,15 @@ fn compact_models(s: &Snapshot) -> impl IntoElement {
         .overflow_y_scroll()
         .children(list.iter().map(compact_model))
         .children(empty.map(|text| {
-            div().flex().flex_none().h(px(COMPACT_MODEL)).items_center().justify_center().text_color(rgb(GRAY)).child(text)
+            div().flex().flex_none().h(px(COMPACT_MODEL)).items_center().justify_center().text_color(rgb(pal().gray)).child(text)
         }))
 }
 
 fn compact_model(m: &Model) -> impl IntoElement {
     let color = match m.activity {
-        Activity::Busy(_) => GREEN,
-        Activity::Idle => YELLOW,
-        Activity::Loaded => BLUE,
+        Activity::Busy(_) => pal().green,
+        Activity::Idle => pal().yellow,
+        Activity::Loaded => pal().blue,
     };
     let mut note: Vec<String> = m.context.map(|c| format!("ctx {}", tokens(c))).into_iter().collect();
     match m.activity {
@@ -391,7 +385,7 @@ fn compact_model(m: &Model) -> impl IntoElement {
                 .gap(px(8.))
                 .child(dot(color))
                 .child(div().min_w_0().truncate().text_size(px(13.)).font_weight(FontWeight::BOLD).child(m.name.clone()))
-                .child(div().flex_none().text_size(px(11.)).text_color(rgb(MUTED)).child(note.join(" · ")))
+                .child(div().flex_none().text_size(px(11.)).text_color(rgb(pal().muted)).child(note.join(" · ")))
                 .child(div().flex_1())
                 .child(div().flex_none().font_weight(FontWeight::BOLD).child(format!("{:.1} GB", gib(mem.vram + mem.ram)))),
         )
@@ -402,36 +396,43 @@ fn compact_model(m: &Model) -> impl IntoElement {
                 .justify_between()
                 .pl(indent)
                 .text_size(px(11.))
-                .text_color(rgb(MUTED))
-                .child(format!("VRAM {:.1}G　RAM {:.1}G{source}", gib(mem.vram), gib(mem.ram)))
+                .text_color(rgb(pal().muted))
+                .child(
+                    div()
+                        .flex()
+                        .gap(px(10.))
+                        .child(legend(pal().purple, format!("VRAM {:.1}G", gib(mem.vram))))
+                        .child(legend(pal().cyan, format!("RAM {:.1}G{source}", gib(mem.ram)))),
+                )
                 .children(ttl),
         )
 }
 
-/// モデルのメモリの内訳。VRAM に全く載っていなければ灰色
+/// 色の四角と、その意味
+fn legend(color: u32, text: String) -> gpui::Div {
+    div().flex().items_center().gap(px(4.)).child(div().flex_none().size(px(8.)).rounded(px(2.)).bg(rgb(color))).child(text)
+}
+
+/// モデルのメモリの内訳。紫が VRAM、水色が RAM
 fn model_parts(m: &Model) -> Vec<(f32, Background)> {
     let Memory { vram, ram } = m.memory();
     let total = vram + ram;
     // CPU で実行しているかは、Ollama の配置の報告で判断する（実測には CUDA の初期化分が少し乗る）
     if m.size_vram == 0 {
-        vec![(1., rgb(GRAY).into())]
+        vec![(1., rgb(pal().cyan).into())]
     } else if ram == 0 {
-        vec![(1., gradient(90., GREEN, BLUE))]
+        vec![(1., rgb(pal().purple).into())]
     } else {
-        vec![(ratio(vram, total), gradient(90., GREEN, BLUE)), (ratio(ram, total), rgb(PURPLE).into())]
+        vec![(ratio(vram, total), rgb(pal().purple).into()), (ratio(ram, total), rgb(pal().cyan).into())]
     }
 }
 
 fn card() -> gpui::Div {
-    div().bg(rgb(CARD)).border_1().border_color(rgb(LINE)).rounded(px(12.))
+    div().bg(rgb(pal().card)).border_1().border_color(rgb(pal().line)).rounded(px(12.))
 }
 
 fn dot(color: u32) -> gpui::Div {
     div().flex_none().size(px(8.)).rounded_full().bg(rgb(color))
-}
-
-fn gradient(angle: f32, from: u32, to: u32) -> Background {
-    linear_gradient(angle, linear_color_stop(rgb(from), 0.), linear_color_stop(rgb(to), 1.))
 }
 
 /// 円形ゲージと、直下の折れ線
@@ -461,10 +462,10 @@ fn gauge(label: &'static str, value: Option<f32>, color: u32, sub: String, histo
                         .items_center()
                         .justify_center()
                         .child(div().text_size(px(19.)).font_weight(FontWeight::BOLD).child(number))
-                        .child(div().text_size(px(10.)).text_color(rgb(MUTED)).child(label)),
+                        .child(div().text_size(px(10.)).text_color(rgb(pal().muted)).child(label)),
                 ),
         )
-        .child(div().w_full().flex().justify_center().text_size(px(10.5)).text_color(rgb(MUTED)).child(
+        .child(div().w_full().flex().justify_center().text_size(px(10.5)).text_color(rgb(pal().muted)).child(
             div().truncate().child(SharedString::from(sub)),
         ))
         .child(sparkline(history.iter().copied().collect(), color))
@@ -503,7 +504,7 @@ fn ring(value: f32, color: u32) -> impl IntoElement {
                     window.paint_path(path, rgb(color));
                 }
             };
-            arc(1., TRACK);
+            arc(1., pal().track);
             if value > 0.005 {
                 arc(value, color);
             }
@@ -553,7 +554,7 @@ fn sparkline(values: Vec<f32>, color: u32) -> impl IntoElement {
 
 /// 横の積み上げバー。parts は (全体に対する割合, 色)
 fn bar(parts: &[(f32, Background)]) -> gpui::Div {
-    let mut track = div().flex().w_full().h(px(8.)).rounded_full().overflow_hidden().bg(rgb(TRACK));
+    let mut track = div().flex().w_full().h(px(8.)).rounded_full().overflow_hidden().bg(rgb(pal().track));
     let last = parts.len().saturating_sub(1);
     for (i, (share, fill)) in parts.iter().enumerate() {
         track = track.child(
@@ -572,9 +573,6 @@ fn bar(parts: &[(f32, Background)]) -> gpui::Div {
 fn memory(s: &Snapshot) -> impl IntoElement {
     let ollama = s.mem_ollama.min(s.mem_used);
     let other = s.mem_used - ollama;
-    let legend = |color: u32, text: String| {
-        div().flex().items_center().gap(px(4.)).child(div().size(px(8.)).rounded(px(2.)).bg(rgb(color))).child(text)
-    };
     card()
         .flex()
         .flex_col()
@@ -585,7 +583,7 @@ fn memory(s: &Snapshot) -> impl IntoElement {
             div()
                 .flex()
                 .justify_between()
-                .child(div().text_color(rgb(MUTED)).child("システムメモリ"))
+                .child(div().text_color(rgb(pal().muted)).child("システムメモリ"))
                 .child(
                     div()
                         .font_weight(FontWeight::BOLD)
@@ -593,17 +591,17 @@ fn memory(s: &Snapshot) -> impl IntoElement {
                 ),
         )
         .child(bar(&[
-            (ratio(ollama, s.mem_total), gradient(90., BLUE, 0x7c5cff)),
-            (ratio(other, s.mem_total), rgb(0x3b4358).into()),
+            (ratio(ollama, s.mem_total), rgb(pal().cyan).into()),
+            (ratio(other, s.mem_total), rgb(pal().other).into()),
         ]))
         .child(
             div()
                 .flex()
                 .gap(px(14.))
                 .text_size(px(11.))
-                .text_color(rgb(MUTED))
-                .child(legend(BLUE, format!("Ollama {:.1}GB", gib(ollama))))
-                .child(legend(GRAY, format!("その他 {:.1}GB", gib(other))))
+                .text_color(rgb(pal().muted))
+                .child(legend(pal().cyan, format!("Ollama {:.1}GB", gib(ollama))))
+                .child(legend(pal().other, format!("その他 {:.1}GB", gib(other))))
                 .child(div().flex_1())
                 .child(format!("空き {:.1}GB", gib(s.mem_total.saturating_sub(s.mem_used)))),
         )
@@ -622,7 +620,7 @@ fn models(s: &Snapshot) -> impl IntoElement {
         .flex_1()
         .min_h_0()
         .gap(px(8.))
-        .child(div().text_color(rgb(MUTED)).child(format!("ロード中モデル {}", list.len())))
+        .child(div().text_color(rgb(pal().muted)).child(format!("ロード中モデル {}", list.len())))
         .child(
             div()
                 .id("models")
@@ -633,24 +631,24 @@ fn models(s: &Snapshot) -> impl IntoElement {
                 .gap(px(8.))
                 .overflow_y_scroll()
                 .children(list.iter().map(model_card))
-                .children(empty.map(|text| card().flex().justify_center().py(px(24.)).text_color(rgb(GRAY)).child(text))),
+                .children(empty.map(|text| card().flex().justify_center().py(px(24.)).text_color(rgb(pal().gray)).child(text))),
         )
 }
 
 fn model_card(m: &Model) -> impl IntoElement {
     let (color, badge) = match m.activity {
-        Activity::Busy(Some(rate)) => (GREEN, format!("生成中 {rate:.0} tok/s")),
-        Activity::Busy(None) => (GREEN, "処理中".into()),
-        Activity::Idle => (YELLOW, "待機中".into()),
-        Activity::Loaded => (BLUE, "ロード済".into()),
+        Activity::Busy(Some(rate)) => (pal().green, format!("生成中 {rate:.0} tok/s")),
+        Activity::Busy(None) => (pal().green, "処理中".into()),
+        Activity::Idle => (pal().yellow, "待機中".into()),
+        Activity::Loaded => (pal().blue, "ロード済".into()),
     };
     let mem = m.memory();
     let source = if m.measured.is_some() { "実測" } else { "Ollama報告値" };
-    let mut place = format!("VRAM {:.1}GB　RAM {:.1}GB · {source}", gib(mem.vram), gib(mem.ram));
+    let mut note = source.to_string();
     if m.size_vram == 0 {
-        place.push_str("（CPUで実行）");
+        note.push_str("（CPUで実行）");
     } else if m.size > m.size_vram {
-        place.push_str("（一部CPU）");
+        note.push_str("（一部CPU）");
     }
     let mut meta = Vec::new();
     meta.extend(m.context.map(|c| format!("ctx {}", tokens(c))));
@@ -667,7 +665,7 @@ fn model_card(m: &Model) -> impl IntoElement {
         .gap(px(7.))
         .px(px(14.))
         .py(px(10.))
-        .when(busy, |d| d.border_color(rgba(0x3ddc8466)).bg(rgb(0x1a2430)))
+        .when(busy, |d| d.border_color(rgba((pal().green << 8) | 0x66)).bg(rgb(pal().card_busy)))
         .child(
             div()
                 .flex()
@@ -689,6 +687,8 @@ fn model_card(m: &Model) -> impl IntoElement {
                         .child(badge),
                 )
                 .child(div().flex_1())
+                // VRAM と RAM を足した値だと分かるようにする
+                .child(div().flex_none().text_size(px(11.)).text_color(rgb(pal().muted)).child("合計"))
                 .child(
                     div()
                         .flex_none()
@@ -703,8 +703,15 @@ fn model_card(m: &Model) -> impl IntoElement {
                 .flex()
                 .justify_between()
                 .text_size(px(11.))
-                .text_color(rgb(MUTED))
-                .child(place)
+                .text_color(rgb(pal().muted))
+                .child(
+                    div()
+                        .flex()
+                        .gap(px(10.))
+                        .child(legend(pal().purple, format!("VRAM {:.1}GB", gib(mem.vram))))
+                        .child(legend(pal().cyan, format!("RAM {:.1}GB", gib(mem.ram))))
+                        .child(note),
+                )
                 .child(meta.join(" · ")),
         )
 }

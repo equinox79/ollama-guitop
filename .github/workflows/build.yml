@@ -44,8 +44,8 @@ jobs:
 
       - uses: actions/upload-artifact@v4
         with:
-          name: ollama-guitop-${{ runner.os }}
+          name: ollama-watchtower-${{ runner.os }}
           path: |
-            target/release/ollama-guitop
-            target/release/ollama-guitop.exe
+            target/release/ollama-watchtower
+            target/release/ollama-watchtower.exe
           if-no-files-found: error
