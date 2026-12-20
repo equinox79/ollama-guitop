@@ -55,7 +55,8 @@
   .intro ul { margin:0; padding-left:1.3em; font-size:18px; }
   .intro li { margin-bottom:10px; }
   .article > p, .article > .profile { max-width:760px; }
-  .illust { display:block; width:100%; max-width:760px; height:auto; margin:28px 0 0; }
+  .interview { display:grid; grid-template-columns:1fr 420px; gap:40px; align-items:start; }
+  .illust { display:block; width:100%; height:auto; margin-top:40px; }
   .article h3 { margin:40px 0 10px; }
   .profile { display:flex; gap:20px; align-items:center; }
   .profile img { flex:none; border-radius:50%; border:2px solid var(--line); background:#fff; }
@@ -70,6 +71,8 @@
     nav { gap:8px; font-size:14px; }
     nav .links { gap:12px; font-size:13px; }
     .intro { grid-template-columns:1fr; gap:24px; }
+    .interview { grid-template-columns:1fr; gap:0; }
+    .illust { order:-1; margin-top:24px; }
     .hero { grid-template-columns:1fr; gap:28px; padding-top:12px; }
     .poses { grid-template-columns:repeat(2,1fr); }
     .pose img { height:150px; }
@@ -118,8 +121,8 @@
       <p>見張り台で Ollama を見守っているラマのラリーに、仕事の中身を聞きました。いつも眠そうですが、数字は見逃しません。<br><small>ラリーはこのアプリのマスコットです。インタビューは紹介のための創作です。</small></p>
     </div>
 
-    <img class="illust" src="img/interview.webp" width="1152" height="864" loading="lazy" alt="肘掛け椅子に座るラリーに、記者がマイクを向けてインタビューしている絵">
-
+    <div class="interview">
+      <div>
     <h3>どんな仕事をしていますか？ どんな情報を監視しているのですか？</h3>
     <p class="a"><b>ラリー</b>「見張り台から、Ollama を 1 秒ごとに見ているよ。どのモデルがメモリに載っているか、生成中か待機中か、どれくらいの速さ (tok/s) か、あとどれくらいで降りるか。PC のほうは、CPU、GPU、VRAM、システムメモリ、それに温度と電力だね。Windows で GPU の値が分かるのは、NVIDIA だけなんだ。」</p>
 
@@ -128,6 +131,9 @@
 
     <h3>あなたが特に気をつけていることは？</h3>
     <p class="a"><b>ラリー</b>「分からないことを、分かったふりしないことだね。メモリ量はモデルを動かすプロセスから直接測るけれど、測れないときは『Ollama報告値』と書く (macOS はいつもこれ)。それから、アプリがつなぐのは指定した Ollama だけ。<code>OLLAMA_HOST</code> で別のマシンも見られるけれど、そのときも CPU、GPU、システムメモリは僕がいる PC の値だから、気をつけて。」</p>
+      </div>
+      <img class="illust" src="img/interview.webp" width="1152" height="864" loading="lazy" alt="肘掛け椅子に座るラリーに、記者がマイクを向けてインタビューしている絵">
+    </div>
   </div>
 </section>
 

@@ -16,8 +16,6 @@ Rust と GPUI で作っている。リポジトリ名の `ollama-guitop` は開�
 |---|---|
 | <img src="docs/img/detail.png" width="360" alt="詳細モード"> | <img src="docs/img/compact.png" width="300" alt="小型モード"> |
 
-![ラリーモード](docs/img/larry-mode.png)
-
 ## 動作する環境
 
 | OS | GPU の表示 | 動作確認 |
@@ -68,17 +66,19 @@ Get-FileHash .\ollama-watchtower-*-windows-x64.zip -Algorithm SHA256
 
 見張り番の Larry が、今の状態を絵で知らせる。複数が当てはまるときは、上の行を優先する。
 
-| 状態 | 条件 |
-|---|---|
-| 接続できない | Ollama に届かない |
-| 熱い | GPU が 80°C 以上、または CPU が 90°C 以上 |
-| メモリが残りわずか | VRAM 95% 以上、または RAM 90% 以上 |
-| 読み込み中 | 実行プロセスがモデルを読み込んでいる (進み具合は分からない) |
-| 生成中 | いずれかのモデルが処理中 |
-| 取得中 | モデル置き場に書き込み中のファイルがある (同じマシンのみ。取得を始めた直後の数秒は出ない) |
-| 解放した | モデルが一覧から消えた直後の数秒 |
-| 監視中 | モデルがロードされて待機中 |
-| ひと休み | ロード中のモデルがない |
+![ラリーモード](docs/img/larry-mode.png)
+
+| 絵 | 状態 | 条件 |
+|:---:|---|---|
+| <img src="docs/img/larry/offline.png" width="110" alt=""> | 接続できない | Ollama に届かない |
+| <img src="docs/img/larry/hot.png" width="110" alt=""> | 熱い | GPU が 80°C 以上、または CPU が 90°C 以上 |
+| <img src="docs/img/larry/memory.png" width="110" alt=""> | メモリが残りわずか | VRAM 95% 以上、または RAM 90% 以上 |
+| <img src="docs/img/larry/loading.png" width="110" alt=""> | 読み込み中 | 実行プロセスがモデルを読み込んでいる (進み具合は分からない) |
+| <img src="docs/img/larry/generating.png" width="110" alt=""> | 生成中 | いずれかのモデルが処理中 |
+| <img src="docs/img/larry/pulling.png" width="110" alt=""> | 取得中 | モデル置き場に書き込み中のファイルがある (同じマシンのみ。取得を始めた直後の数秒は出ない) |
+| <img src="docs/img/larry/unloading.png" width="110" alt=""> | 解放した | モデルが一覧から消えた直後の数秒 |
+| <img src="docs/img/larry/watching.png" width="110" alt=""> | 監視中 | モデルがロードされて待機中 |
+| <img src="docs/img/larry/idle.png" width="110" alt=""> | ひと休み | ロード中のモデルがない |
 
 ### 起動時の引数
 
