@@ -2,6 +2,7 @@
 
 use std::collections::VecDeque;
 use std::f32::consts::TAU;
+use std::time::Duration;
 
 use gpui::{
     Background, Context, Entity, FontWeight, LineCap, LineJoin, MouseButton, PathBuilder, PathStyle, Pixels, Point,
@@ -12,7 +13,7 @@ use gpui::{
 use crate::ollama::{Activity, Memory, Model};
 use crate::sampler::Snapshot;
 use crate::settings::Settings;
-use crate::window::{COMPACT_GAP, COMPACT_MODEL, fit, wanted_size};
+use crate::window::{COMPACT_GAP, COMPACT_MODEL, Placed, anchor, fit, place, wanted_size};
 
 const HISTORY: usize = 60;
 
@@ -68,6 +69,9 @@ pub struct Popover {
     was_active: bool,
     /// 最後に窓へ指定した大きさ
     size: Size<Pixels>,
+    placed: Placed,
+    /// 続けて動かしている間は保存を待つための番号
+    moves: u64,
 }
 
 impl Popover {
@@ -85,7 +89,10 @@ impl Popover {
         .detach();
         let m = monitor.read(cx);
         let size = wanted_size(m.compact, m.model_count());
-        Self { monitor, was_active: false, size }
+        let placed = Placed::default();
+        place(window, Settings::load().position, size, placed.clone(), cx);
+        cx.observe_window_bounds(window, |this, window, cx| this.moved(window, cx)).detach();
+        Self { monitor, was_active: false, size, placed, moves: 0 }
     }
 }
 
@@ -95,7 +102,7 @@ impl Render for Popover {
         let (compact, wanted) = (m.compact, wanted_size(m.compact, m.model_count()));
         if wanted != self.size {
             self.size = wanted;
-            fit(window, wanted, cx);
+            fit(window, wanted, self.placed.clone(), cx);
         }
         let header = self.header(cx);
         let root = div()
@@ -265,11 +272,30 @@ impl Popover {
             })))
             .child(button("close", "✕", false).on_click(|_, window, _| window.remove_window()))
     }
+    /// 利用者が窓を動かしたら、落ち着いたところで位置を保存する
+    fn moved(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(now) = anchor(window) else { return };
+        match self.placed.get() {
+            Some(ours) if ours != now => {}
+            _ => return,
+        }
+        self.moves += 1;
+        let this_move = self.moves;
+        cx.spawn(async move |this, cx| {
+            cx.background_executor().timer(Duration::from_millis(300)).await;
+            // 閉じた後でも、最後の位置は保存する
+            if this.update(cx, |this, _| this.moves == this_move).unwrap_or(true) {
+                Settings::update(|s| s.position = Some(now));
+            }
+        })
+        .detach();
+    }
+
     fn set_compact(&mut self, compact: bool, cx: &mut Context<Self>) {
         self.monitor.update(cx, |m, cx| {
             if m.compact != compact {
                 m.compact = compact;
-                Settings { compact }.save();
+                Settings::update(|s| s.compact = compact);
                 cx.notify();
             }
         })

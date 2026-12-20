@@ -5,6 +5,7 @@
 
 #![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")]
 
+mod autostart;
 mod gpu;
 mod gpu_procs;
 mod ollama;
@@ -18,7 +19,7 @@ use std::time::{Duration, Instant};
 
 use futures::StreamExt;
 use gpui::{
-    App, Bounds, Entity, Global, QuitMode, WindowBounds, WindowHandle, WindowKind, WindowOptions, point, prelude::*,
+    App, Bounds, Entity, Global, QuitMode, WindowBounds, WindowHandle, WindowKind, WindowOptions, prelude::*,
     px,
 };
 use gpui_platform::application;
@@ -55,24 +56,47 @@ fn toggle(cx: &mut App) {
     }
 }
 
+fn reset_position(cx: &mut App) {
+    settings::Settings::update(|s| s.position = None);
+    if let Some(window) = cx.global_mut::<Shell>().window.take() {
+        let _ = window.update(cx, |_, window, _| window.remove_window());
+    }
+    open(cx);
+}
+
+fn show(cx: &mut App) {
+    let shown = cx.global::<Shell>().window.is_some_and(|w| w.update(cx, |_, window, _| window.activate_window()).is_ok());
+    if shown {
+        cx.activate(true);
+    } else {
+        open(cx);
+    }
+}
+
 fn open(cx: &mut App) {
     if std::mem::replace(&mut cx.global_mut::<Shell>().opening, true) {
         return;
     }
     let monitor = cx.global::<Shell>().monitor.clone();
+    let (bounds, display_id) = initial_bounds(cx);
     let options = WindowOptions {
-        window_bounds: Some(WindowBounds::Windowed(corner(cx))),
+        window_bounds: Some(WindowBounds::Windowed(bounds)),
+        display_id,
         titlebar: None,
         kind: WindowKind::PopUp,
         is_resizable: false,
         is_minimizable: false,
         is_movable: true,
+        // Windows は、位置と大きさを決めてから出す
+        show: !cfg!(windows),
         app_id: Some("ollama-guitop".into()),
         ..Default::default()
     };
     let opened = cx.open_window(options, |window, cx| {
         window::round_corners(window);
-        window.activate_window();
+        if !cfg!(windows) {
+            window.activate_window();
+        }
         cx.new(|cx| ui::Popover::new(monitor, window, cx))
     });
     cx.spawn(async move |cx| {
@@ -89,11 +113,28 @@ fn open(cx: &mut App) {
     .detach();
 }
 
-/// トレイの近く。macOS はメニューバーが上なので右上、ほかは右下
-fn corner(cx: &App) -> Bounds<gpui::Pixels> {
+/// 保存した位置があればそこ、無い（画面の外になった）ならトレイの近く。
+/// macOS はメニューバーが上なので右上、ほかは右下。Windows は開いた後に window::place で置き直す
+fn initial_bounds(cx: &App) -> (Bounds<gpui::Pixels>, Option<gpui::DisplayId>) {
     let m = cx.global::<Shell>().monitor.read(cx);
     let want = window::wanted_size(m.compact, m.model_count());
-    let Some(display) = cx.primary_display() else { return Bounds::centered(None, want, cx) };
+    #[cfg(not(windows))]
+    if let Some(anchor) = settings::Settings::load().position {
+        let displays = cx.displays();
+        let round = |p: gpui::Pixels| f32::from(p).round() as i32;
+        let areas: Vec<_> = displays
+            .iter()
+            .map(|d| {
+                let b = d.visible_bounds();
+                window::Area { x: round(b.origin.x), y: round(b.origin.y), w: round(b.size.width), h: round(b.size.height) }
+            })
+            .collect();
+        if let Some((i, (x, y))) = window::restore(anchor, (round(want.width), round(want.height)), &areas) {
+            let origin = gpui::point(px(x as f32), px(y as f32));
+            return (Bounds::new(origin, want), Some(displays[i].id()));
+        }
+    }
+    let Some(display) = cx.primary_display() else { return (Bounds::centered(None, want, cx), None) };
     let area = display.visible_bounds();
     let margin = px(12.);
     let x = area.origin.x + area.size.width - want.width - margin;
@@ -102,15 +143,18 @@ fn corner(cx: &App) -> Bounds<gpui::Pixels> {
     } else {
         area.origin.y + area.size.height - want.height - margin
     };
-    Bounds::new(point(x, y), want)
+    (Bounds::new(gpui::point(x, y), want), Some(display.id()))
 }
-
 fn main() {
-    let Ok(_instance) = std::net::TcpListener::bind(("127.0.0.1", INSTANCE_PORT)) else {
-        eprintln!("すでに起動しています");
+    let hidden = std::env::args().any(|a| a == "--hidden");
+    let Ok(instance) = std::net::TcpListener::bind(("127.0.0.1", INSTANCE_PORT)) else {
+        // すでに常駐している。接続するだけで、そちらが画面を出す
+        if !hidden {
+            window::allow_foreground();
+            let _ = std::net::TcpStream::connect(("127.0.0.1", INSTANCE_PORT));
+        }
         return;
     };
-    let hidden = std::env::args().any(|a| a == "--hidden");
     let pinned = std::env::args().any(|a| a == "--pinned");
 
     application().with_quit_mode(QuitMode::Explicit).run(move |cx: &mut App| {
@@ -126,11 +170,18 @@ fn main() {
         });
         cx.set_global(Shell { monitor: monitor.clone(), window: None, opening: false, lost_focus: None });
 
-        let (tray, mut commands) = tray::start();
+        let (tray, sender, mut commands) = tray::start();
+        std::thread::spawn(move || {
+            for _ in instance.incoming().flatten() {
+                let _ = sender.unbounded_send(tray::Cmd::Show);
+            }
+        });
         cx.spawn(async move |cx| {
             while let Some(cmd) = commands.next().await {
                 cx.update(|cx| match cmd {
                     tray::Cmd::Toggle => toggle(cx),
+                    tray::Cmd::Show => show(cx),
+                    tray::Cmd::ResetPosition => reset_position(cx),
                     tray::Cmd::Quit => cx.quit(),
                 });
             }

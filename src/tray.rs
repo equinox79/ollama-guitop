@@ -1,12 +1,16 @@
 //! トレイ（メニューバー）アイコン。左クリックで開閉、右クリックでメニュー。
 //! Linux は左クリックが通知されないことが多いので、メニューからも開けるようにしている
 
-use futures::channel::mpsc::{UnboundedReceiver, unbounded};
-use tray_icon::menu::{Menu, MenuEvent, MenuItem};
+use futures::channel::mpsc::{UnboundedReceiver, UnboundedSender, unbounded};
+use tray_icon::menu::{CheckMenuItem, Menu, MenuEvent, MenuItem};
 use tray_icon::{Icon, MouseButton, MouseButtonState, TrayIcon, TrayIconBuilder, TrayIconEvent};
 
 pub enum Cmd {
     Toggle,
+    /// 開いていなければ開き、開いていれば前に出す
+    Show,
+    /// 保存した位置を忘れて、トレイの近くに出し直す
+    ResetPosition,
     Quit,
 }
 
@@ -23,11 +27,18 @@ impl Tray {
     }
 }
 
-pub fn start() -> (Tray, UnboundedReceiver<Cmd>) {
+pub fn start() -> (Tray, UnboundedSender<Cmd>, UnboundedReceiver<Cmd>) {
     let (tx, rx) = unbounded();
+    let commands = tx.clone();
     let menu_tx = tx.clone();
     MenuEvent::set_event_handler(Some(std::sync::Arc::new(move |e: MenuEvent| {
-        let cmd = if e.id.0 == "quit" { Cmd::Quit } else { Cmd::Toggle };
+        let cmd = match e.id.0.as_str() {
+            // チェックの表示はメニュー側が切り替えるので、登録を合わせるだけ
+            "autostart" => return crate::autostart::set(!crate::autostart::enabled()),
+            "reset" => Cmd::ResetPosition,
+            "quit" => Cmd::Quit,
+            _ => Cmd::Toggle,
+        };
         let _ = menu_tx.unbounded_send(cmd);
     })));
     TrayIconEvent::set_event_handler(Some(move |e: TrayIconEvent| {
@@ -48,14 +59,16 @@ pub fn start() -> (Tray, UnboundedReceiver<Cmd>) {
         });
         None
     };
-    (Tray { icon }, rx)
+    (Tray { icon }, commands, rx)
 }
 
 fn build() -> Option<TrayIcon> {
     let menu = Menu::new();
     let show = MenuItem::with_id("toggle", "表示 / 非表示", true, None);
     let quit = MenuItem::with_id("quit", "終了", true, None);
-    menu.append_items(&[&show, &quit]).ok()?;
+    let auto = CheckMenuItem::with_id("autostart", "ログイン時に起動", true, crate::autostart::enabled(), None);
+    let reset = MenuItem::with_id("reset", "位置をリセット", true, None);
+    menu.append_items(&[&show, &reset, &auto, &quit]).ok()?;
     let mut b = TrayIconBuilder::new()
         .with_menu(Box::new(menu))
         .with_menu_on_left_click(false)

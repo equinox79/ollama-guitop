@@ -9,6 +9,8 @@ use serde::{Deserialize, Serialize};
 pub struct Settings {
     /// 小型モードで開く
     pub compact: bool,
+    /// 窓の右下の位置（画面全体の座標。Windows は物理ピクセル）。None はトレイの近く
+    pub position: Option<(i32, i32)>,
 }
 
 impl Settings {
@@ -17,7 +19,14 @@ impl Settings {
         path().and_then(|p| std::fs::read_to_string(p).ok()).map(|s| Self::parse(&s)).unwrap_or_default()
     }
 
-    pub fn save(self) {
+    /// 保存してある設定の一部を書き換える
+    pub fn update(change: impl FnOnce(&mut Self)) {
+        let mut s = Self::load();
+        change(&mut s);
+        s.save();
+    }
+
+    fn save(self) {
         let Some(path) = path() else { return };
         let write = || -> std::io::Result<()> {
             if let Some(dir) = path.parent() {

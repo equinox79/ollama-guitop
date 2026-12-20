@@ -59,7 +59,9 @@ pub fn start() -> UnboundedReceiver<Snapshot> {
                 if Some(*pid) == me || name.starts_with("ollama-guitop") {
                     continue;
                 }
-                if name.starts_with("ollama") || name.starts_with("llama-server") {
+                // llama-server は他のアプリも使うので、Ollama が起動したものだけを数える
+                let parent = p.parent().and_then(|id| sys.process(id)).map(|p| p.name().to_string_lossy().to_lowercase());
+                if is_ollama(&name, parent.as_deref()) {
                     mem_ollama += p.memory();
                     let args: Vec<String> = p.cmd().iter().map(|a| a.to_string_lossy().into_owned()).collect();
                     runners.extend(Runner::from_args(&args).map(|r| Runner {
@@ -88,6 +90,10 @@ pub fn start() -> UnboundedReceiver<Snapshot> {
         }
     });
     rx
+}
+
+fn is_ollama(name: &str, parent: Option<&str>) -> bool {
+    name.starts_with("ollama") || (name.starts_with("llama-server") && parent.is_some_and(|p| p.starts_with("ollama")))
 }
 
 /// CPU の温度。取れない環境（Windows で管理者権限がないときなど）は None
@@ -119,7 +125,15 @@ pub fn short_cpu_name(brand: &str) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::short_cpu_name;
+    use super::{is_ollama, short_cpu_name};
+
+    #[test]
+    fn only_ollama_runners() {
+        assert!(is_ollama("ollama.exe", None));
+        assert!(is_ollama("llama-server.exe", Some("ollama.exe")));
+        assert!(!is_ollama("llama-server.exe", Some("mimir-wand.exe")));
+        assert!(!is_ollama("llama-server.exe", None));
+    }
 
     #[test]
     fn cpu_names() {
