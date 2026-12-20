@@ -1,0 +1,534 @@
+//! ポップオーバーの画面
+
+use std::collections::VecDeque;
+use std::f32::consts::TAU;
+
+use gpui::{
+    Background, Context, Entity, FontWeight, LineCap, LineJoin, MouseButton, PathBuilder, PathStyle, Pixels, Point,
+    SharedString, StrokeOptions, Window, WindowControlArea, canvas, div, linear_color_stop, linear_gradient, point,
+    prelude::*, px, relative, rgb, rgba,
+};
+
+use crate::ollama::{Activity, Model};
+use crate::sampler::Snapshot;
+
+const HISTORY: usize = 60;
+
+const BG: u32 = 0x14161d;
+const CARD: u32 = 0x1d2029;
+const LINE: u32 = 0x2c303c;
+const TRACK: u32 = 0x282d3a;
+const TEXT: u32 = 0xe8eaf0;
+const MUTED: u32 = 0x8b93a7;
+const BLUE: u32 = 0x4b8dff;
+const GREEN: u32 = 0x3ddc84;
+const PURPLE: u32 = 0xb58cff;
+const YELLOW: u32 = 0xf5c542;
+const RED: u32 = 0xff6b6b;
+const GRAY: u32 = 0x5b6780;
+
+/// 画面に出す値と、グラフ用の直近の履歴。窓を閉じている間も更新する
+#[derive(Default)]
+pub struct Monitor {
+    pub snap: Snapshot,
+    cpu: VecDeque<f32>,
+    gpu: VecDeque<f32>,
+    vram: VecDeque<f32>,
+    /// 固定中は、他の窓を触っても閉じない
+    pub pinned: bool,
+}
+
+impl Monitor {
+    pub fn push(&mut self, snap: Snapshot) {
+        let mut add = |h: fn(&mut Self) -> &mut VecDeque<f32>, v: f32| {
+            let h = h(self);
+            h.push_back(v);
+            if h.len() > HISTORY {
+                h.pop_front();
+            }
+        };
+        add(|m| &mut m.cpu, snap.cpu / 100.);
+        if let Some(g) = &snap.gpu {
+            add(|m| &mut m.gpu, g.util / 100.);
+            add(|m| &mut m.vram, ratio(g.vram_used, g.vram_total));
+        }
+        self.snap = snap;
+    }
+}
+
+pub struct Popover {
+    monitor: Entity<Monitor>,
+    was_active: bool,
+}
+
+impl Popover {
+    pub fn new(monitor: Entity<Monitor>, window: &mut Window, cx: &mut Context<Self>) -> Self {
+        cx.observe(&monitor, |_, _, cx| cx.notify()).detach();
+        // 常駐ポップオーバーなので、他の窓に移ったら閉じる
+        cx.observe_window_activation(window, |this, window, cx| {
+            if window.is_window_active() {
+                this.was_active = true;
+            } else if this.was_active && !this.monitor.read(cx).pinned {
+                crate::closed_by_focus_loss(cx);
+                window.remove_window();
+            }
+        })
+        .detach();
+        Self { monitor, was_active: false }
+    }
+}
+
+impl Render for Popover {
+    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let header = self.header(cx);
+        let m = self.monitor.read(cx);
+        let s = &m.snap;
+        let gpu = s.gpu.as_ref();
+
+        let cpu_sub = match s.cpu_temp {
+            Some(t) => format!("{} · {t:.0}°C", s.cpu_name),
+            None => s.cpu_name.clone(),
+        };
+        let gpu_sub = match gpu {
+            Some(g) => {
+                let mut parts = vec![g.name.clone()];
+                parts.extend(g.temp.map(|t| format!("{t}°C")));
+                parts.extend(g.power_w.map(|w| format!("{w:.0}W")));
+                parts.join(" · ")
+            }
+            None => "GPU 情報なし".into(),
+        };
+        let vram_sub = match gpu {
+            Some(g) if g.vram_total > 0 => format!("{:.1} / {:.1} GB", gib(g.vram_used), gib(g.vram_total)),
+            Some(g) => format!("{:.1} GB 使用", gib(g.vram_used)),
+            None => "—".into(),
+        };
+
+        div()
+            .size_full()
+            .flex()
+            .flex_col()
+            .gap(px(10.))
+            .p(px(14.))
+            .bg(rgb(BG))
+            .text_color(rgb(TEXT))
+            .text_size(px(12.))
+            .when(cfg!(windows), |d| d.font_family("Segoe UI"))
+            .child(header)
+            .child(
+                div()
+                    .flex()
+                    .gap(px(10.))
+                    .child(gauge("CPU", Some(s.cpu / 100.), BLUE, cpu_sub, &m.cpu))
+                    .child(gauge("GPU", gpu.map(|g| g.util / 100.), GREEN, gpu_sub, &m.gpu))
+                    .child(gauge(
+                        "VRAM",
+                        gpu.filter(|g| g.vram_total > 0).map(|g| ratio(g.vram_used, g.vram_total)),
+                        PURPLE,
+                        vram_sub,
+                        &m.vram,
+                    )),
+            )
+            .child(memory(s))
+            .child(models(s))
+            .child(
+                div()
+                    .flex()
+                    .justify_between()
+                    .text_size(px(11.))
+                    .text_color(rgb(GRAY))
+                    .child("更新 1秒間隔")
+                    .child("トレイ常駐 · クリックで開閉"),
+            )
+    }
+}
+
+impl Popover {
+    fn header(&self, cx: &mut Context<Self>) -> gpui::Div {
+        let m = self.monitor.read(cx);
+        let online = m.snap.models.is_some();
+        let pinned = m.pinned;
+        let status = if m.snap.host.is_empty() {
+            "接続中…".to_string()
+        } else {
+            format!("{} · {}", if online { "稼働中" } else { "停止中" }, m.snap.host)
+        };
+        let button = |id: &'static str, label: &'static str, on: bool| {
+            div()
+                .id(id)
+                .px(px(7.))
+                .py(px(2.))
+                .rounded(px(6.))
+                .text_color(rgb(if on { BLUE } else { MUTED }))
+                .when(on, |d| d.bg(rgba(0x4b8dff26)))
+                .cursor_pointer()
+                .hover(|d| d.bg(rgb(TRACK)))
+                // ドラッグ用の領域の上にあるので、押下をここで止める
+                .occlude()
+                .child(label)
+        };
+        div()
+            .flex()
+            .items_center()
+            .gap(px(8.))
+            .child(
+                div()
+                    .flex()
+                    .flex_1()
+                    .items_center()
+                    .gap(px(8.))
+                    .window_control_area(WindowControlArea::Drag)
+                    .on_mouse_down(MouseButton::Left, |_, window, _| window.start_window_move())
+                    .child(
+                        div()
+                            .size(px(26.))
+                            .flex()
+                            .items_center()
+                            .justify_center()
+                            .rounded(px(8.))
+                            .bg(gradient(90., BLUE, 0x7c5cff))
+                            .font_weight(FontWeight::BOLD)
+                            .text_size(px(15.))
+                            .child("O"),
+                    )
+                    .child(div().text_size(px(15.)).font_weight(FontWeight::BOLD).child("Ollama Monitor")),
+            )
+            .child(dot(if online { GREEN } else { RED }))
+            .child(div().text_color(rgb(MUTED)).child(status))
+            .child(button("pin", "固定", pinned).on_click(cx.listener(|this, _, _, cx| {
+                this.monitor.update(cx, |m, cx| {
+                    m.pinned = !m.pinned;
+                    cx.notify();
+                })
+            })))
+            .child(button("close", "✕", false).on_click(|_, window, _| window.remove_window()))
+    }
+}
+
+fn card() -> gpui::Div {
+    div().bg(rgb(CARD)).border_1().border_color(rgb(LINE)).rounded(px(12.))
+}
+
+fn dot(color: u32) -> gpui::Div {
+    div().flex_none().size(px(8.)).rounded_full().bg(rgb(color))
+}
+
+fn gradient(angle: f32, from: u32, to: u32) -> Background {
+    linear_gradient(angle, linear_color_stop(rgb(from), 0.), linear_color_stop(rgb(to), 1.))
+}
+
+/// 円形ゲージと、直下の折れ線
+fn gauge(label: &'static str, value: Option<f32>, color: u32, sub: String, history: &VecDeque<f32>) -> impl IntoElement {
+    let number = value.map(|v| format!("{:.0}%", v * 100.)).unwrap_or_else(|| "—".into());
+    card()
+        .flex_1()
+        .min_w_0()
+        .flex()
+        .flex_col()
+        .items_center()
+        .gap(px(6.))
+        .p(px(10.))
+        .child(
+            div()
+                .relative()
+                .size(px(84.))
+                .child(ring(value.unwrap_or(0.).clamp(0., 1.), color))
+                .child(
+                    div()
+                        .absolute()
+                        .top_0()
+                        .left_0()
+                        .size_full()
+                        .flex()
+                        .flex_col()
+                        .items_center()
+                        .justify_center()
+                        .child(div().text_size(px(19.)).font_weight(FontWeight::BOLD).child(number))
+                        .child(div().text_size(px(10.)).text_color(rgb(MUTED)).child(label)),
+                ),
+        )
+        .child(div().w_full().flex().justify_center().text_size(px(10.5)).text_color(rgb(MUTED)).child(
+            div().truncate().child(SharedString::from(sub)),
+        ))
+        .child(sparkline(history.iter().copied().collect(), color))
+}
+
+fn stroke(width: f32) -> PathBuilder {
+    PathBuilder::stroke(px(width)).with_style(PathStyle::Stroke(StrokeOptions {
+        line_width: width,
+        line_cap: LineCap::Round,
+        line_join: LineJoin::Round,
+        ..Default::default()
+    }))
+}
+
+fn ring(value: f32, color: u32) -> impl IntoElement {
+    const WIDTH: f32 = 8.;
+    canvas(
+        |_, _, _| (),
+        move |bounds, _, window, _| {
+            let center = bounds.center();
+            let r = f32::from(bounds.size.width) / 2. - WIDTH / 2.;
+            // 12 時の位置から時計回りに、割合 t の点
+            let at = |t: f32| -> Point<Pixels> {
+                let a = t * TAU - TAU / 4.;
+                center + point(px(r * a.cos()), px(r * a.sin()))
+            };
+            let mut arc = |to: f32, color: u32| {
+                let mut path = stroke(WIDTH);
+                path.move_to(at(0.));
+                // 1 周ぶんは 1 本の弧で描けないので、半周ずつに分ける
+                let steps = (to / 0.5).ceil().max(1.) as usize;
+                for i in 1..=steps {
+                    path.arc_to(point(px(r), px(r)), px(0.), false, true, at(to * i as f32 / steps as f32));
+                }
+                if let Ok(path) = path.build() {
+                    window.paint_path(path, rgb(color));
+                }
+            };
+            arc(1., TRACK);
+            if value > 0.005 {
+                arc(value, color);
+            }
+        },
+    )
+    .size_full()
+}
+
+/// 値は 0〜1。右端が最新
+fn sparkline(values: Vec<f32>, color: u32) -> impl IntoElement {
+    canvas(
+        |_, _, _| (),
+        move |bounds, _, window, _| {
+            if values.len() < 2 {
+                return;
+            }
+            let (w, h) = (f32::from(bounds.size.width), f32::from(bounds.size.height));
+            let step = w / (HISTORY - 1) as f32;
+            let first = w - step * (values.len() - 1) as f32;
+            let at = |i: usize| {
+                bounds.origin
+                    + point(px(first + step * i as f32), px(1. + (h - 2.) * (1. - values[i].clamp(0., 1.))))
+            };
+            let mut area = PathBuilder::fill();
+            area.move_to(bounds.origin + point(px(first), px(h)));
+            for i in 0..values.len() {
+                area.line_to(at(i));
+            }
+            area.line_to(bounds.origin + point(px(w), px(h)));
+            area.close();
+            if let Ok(path) = area.build() {
+                window.paint_path(path, rgba((color << 8) | 0x22));
+            }
+            let mut line = stroke(1.8);
+            line.move_to(at(0));
+            for i in 1..values.len() {
+                line.line_to(at(i));
+            }
+            if let Ok(path) = line.build() {
+                window.paint_path(path, rgb(color));
+            }
+        },
+    )
+    .w_full()
+    .h(px(30.))
+}
+
+/// 横の積み上げバー。parts は (全体に対する割合, 色)
+fn bar(parts: &[(f32, Background)]) -> gpui::Div {
+    let mut track = div().flex().w_full().h(px(8.)).rounded_full().overflow_hidden().bg(rgb(TRACK));
+    let last = parts.len().saturating_sub(1);
+    for (i, (share, fill)) in parts.iter().enumerate() {
+        track = track.child(
+            div()
+                .flex_none()
+                .h_full()
+                .w(relative(share.clamp(0., 1.)))
+                .bg(*fill)
+                .when(i == 0, |d| d.rounded_l(px(4.)))
+                .when(i == last, |d| d.rounded_r(px(4.))),
+        );
+    }
+    track
+}
+
+fn memory(s: &Snapshot) -> impl IntoElement {
+    let ollama = s.mem_ollama.min(s.mem_used);
+    let other = s.mem_used - ollama;
+    let legend = |color: u32, text: String| {
+        div().flex().items_center().gap(px(4.)).child(div().size(px(8.)).rounded(px(2.)).bg(rgb(color))).child(text)
+    };
+    card()
+        .flex()
+        .flex_col()
+        .gap(px(7.))
+        .px(px(14.))
+        .py(px(10.))
+        .child(
+            div()
+                .flex()
+                .justify_between()
+                .child(div().text_color(rgb(MUTED)).child("システムメモリ"))
+                .child(
+                    div()
+                        .font_weight(FontWeight::BOLD)
+                        .child(format!("{:.1} / {:.0} GB", gib(s.mem_used), gib(s.mem_total))),
+                ),
+        )
+        .child(bar(&[
+            (ratio(ollama, s.mem_total), gradient(90., BLUE, 0x7c5cff)),
+            (ratio(other, s.mem_total), rgb(0x3b4358).into()),
+        ]))
+        .child(
+            div()
+                .flex()
+                .gap(px(14.))
+                .text_size(px(11.))
+                .text_color(rgb(MUTED))
+                .child(legend(BLUE, format!("Ollama {:.1}GB", gib(ollama))))
+                .child(legend(GRAY, format!("その他 {:.1}GB", gib(other))))
+                .child(div().flex_1())
+                .child(format!("空き {:.1}GB", gib(s.mem_total.saturating_sub(s.mem_used)))),
+        )
+}
+
+fn models(s: &Snapshot) -> impl IntoElement {
+    let list = s.models.as_deref().unwrap_or_default();
+    let empty = match &s.models {
+        None => Some("Ollama に接続できません"),
+        Some(m) if m.is_empty() => Some("ロード中のモデルはありません"),
+        _ => None,
+    };
+    div()
+        .flex()
+        .flex_col()
+        .flex_1()
+        .min_h_0()
+        .gap(px(8.))
+        .child(div().text_color(rgb(MUTED)).child(format!("ロード中モデル {}", list.len())))
+        .child(
+            div()
+                .id("models")
+                .flex()
+                .flex_col()
+                .flex_1()
+                .min_h_0()
+                .gap(px(8.))
+                .overflow_y_scroll()
+                .children(list.iter().map(model_card))
+                .children(empty.map(|text| card().flex().justify_center().py(px(24.)).text_color(rgb(GRAY)).child(text))),
+        )
+}
+
+fn model_card(m: &Model) -> impl IntoElement {
+    let (color, badge) = match m.activity {
+        Activity::Busy(Some(rate)) => (GREEN, format!("生成中 {rate:.0} tok/s")),
+        Activity::Busy(None) => (GREEN, "処理中".into()),
+        Activity::Idle => (YELLOW, "待機中".into()),
+        Activity::Loaded => (BLUE, "ロード済".into()),
+    };
+    let ram = m.size.saturating_sub(m.size_vram);
+    let parts: Vec<(f32, Background)> = if m.size_vram == 0 {
+        vec![(1., rgb(GRAY).into())]
+    } else if ram == 0 {
+        vec![(1., gradient(90., GREEN, BLUE))]
+    } else {
+        vec![(ratio(m.size_vram, m.size), gradient(90., GREEN, BLUE)), (ratio(ram, m.size), rgb(PURPLE).into())]
+    };
+    let mut place = format!("VRAM {:.1}GB　RAM {:.1}GB", gib(m.size_vram), gib(ram));
+    if m.size_vram == 0 {
+        place.push_str("（CPUで実行）");
+    } else if ram > 0 {
+        place.push_str("（一部CPU）");
+    }
+    let mut meta = Vec::new();
+    meta.extend(m.context.map(|c| format!("ctx {}", tokens(c))));
+    let busy = matches!(m.activity, Activity::Busy(_));
+    // 処理中は Ollama の解放タイマーが止まっていて、期限の値は古いので出さない
+    if !busy {
+        meta.extend(m.expires_in.map(remaining));
+    }
+
+    card()
+        .flex_none()
+        .flex()
+        .flex_col()
+        .gap(px(7.))
+        .px(px(14.))
+        .py(px(10.))
+        .when(busy, |d| d.border_color(rgba(0x3ddc8466)).bg(rgb(0x1a2430)))
+        .child(
+            div()
+                .flex()
+                .items_center()
+                .gap(px(8.))
+                .child(dot(color))
+                .child(
+                    div().min_w_0().truncate().text_size(px(14.)).font_weight(FontWeight::BOLD).child(m.name.clone()),
+                )
+                .child(
+                    div()
+                        .flex_none()
+                        .px(px(8.))
+                        .rounded_full()
+                        .border_1()
+                        .border_color(rgba((color << 8) | 0x66))
+                        .text_size(px(11.))
+                        .text_color(rgb(color))
+                        .child(badge),
+                )
+                .child(div().flex_1())
+                .child(
+                    div()
+                        .flex_none()
+                        .text_size(px(15.))
+                        .font_weight(FontWeight::BOLD)
+                        .child(format!("{:.1} GB", gib(m.size))),
+                ),
+        )
+        .child(bar(&parts))
+        .child(
+            div()
+                .flex()
+                .justify_between()
+                .text_size(px(11.))
+                .text_color(rgb(MUTED))
+                .child(place)
+                .child(meta.join(" · ")),
+        )
+}
+
+fn gib(bytes: u64) -> f64 {
+    bytes as f64 / (1u64 << 30) as f64
+}
+
+fn ratio(part: u64, total: u64) -> f32 {
+    if total == 0 { 0. } else { (part as f64 / total as f64) as f32 }
+}
+
+fn tokens(n: u64) -> String {
+    if n >= 1024 { format!("{}k", n / 1024) } else { n.to_string() }
+}
+
+fn remaining(secs: i64) -> String {
+    match secs {
+        // keep_alive を無期限にすると、期限はずっと先になる
+        86_400.. => "常駐".into(),
+        3600.. => format!("残り {}時間{}分", secs / 3600, secs % 3600 / 60),
+        0.. => format!("残り {}:{:02}", secs / 60, secs % 60),
+        _ => "解放中".into(),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn labels() {
+        assert_eq!(remaining(272), "残り 4:32");
+        assert_eq!(remaining(-1), "解放中");
+        assert_eq!(remaining(1_000_000), "常駐");
+        assert_eq!(tokens(32768), "32k");
+    }
+}

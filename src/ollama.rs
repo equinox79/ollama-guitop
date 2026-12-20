@@ -1,0 +1,200 @@
+//! Ollama の状態。モデル一覧は /api/ps、生成中かどうかと tok/s は
+//! モデルごとの llama-server が持つ /slots から取る（同じマシンで動いているときだけ）。
+
+use std::collections::HashMap;
+use std::time::{Duration, Instant};
+
+use serde::Deserialize;
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Activity {
+    /// 実行プロセスが見えないので分からない
+    Loaded,
+    Idle,
+    /// tok/s はまだ測れないとき（プロンプト処理中など）は None
+    Busy(Option<f32>),
+}
+
+#[derive(Clone, Debug)]
+pub struct Model {
+    pub name: String,
+    pub size: u64,
+    pub size_vram: u64,
+    pub context: Option<u64>,
+    /// 解放までの秒数
+    pub expires_in: Option<i64>,
+    pub activity: Activity,
+}
+
+/// ローカルで動いている llama-server（コマンドラインから分かる分）
+#[derive(Clone, Debug)]
+pub struct Runner {
+    /// --model に渡されたファイル名（sha256-…）
+    pub blob: String,
+    pub port: u16,
+}
+
+impl Runner {
+    pub fn from_args(args: &[String]) -> Option<Self> {
+        let after = |flag: &str| args.iter().position(|a| a == flag).and_then(|i| args.get(i + 1));
+        Some(Self { blob: file_name(after("--model")?).to_string(), port: after("--port")?.parse().ok()? })
+    }
+}
+
+fn file_name(path: &str) -> &str {
+    path.rsplit(['/', '\\']).next().unwrap_or(path)
+}
+
+/// OLLAMA_HOST を接続先の URL にする。待ち受け用の 0.0.0.0 は自分自身に読み替える
+pub fn base_url(env: Option<&str>) -> String {
+    let raw = env.map(str::trim).filter(|s| !s.is_empty()).unwrap_or("127.0.0.1:11434");
+    let (scheme, rest) = raw.split_once("://").unwrap_or(("http", raw));
+    let rest = rest.trim_end_matches('/');
+    let (host, port) = match rest.rsplit_once(':') {
+        Some((h, p)) if p.parse::<u16>().is_ok() => (h, p),
+        _ => (rest, "11434"),
+    };
+    let host = match host {
+        "" | "0.0.0.0" | "[::]" => "127.0.0.1",
+        h => h,
+    };
+    format!("{scheme}://{host}:{port}")
+}
+
+#[derive(Deserialize)]
+struct Ps {
+    #[serde(default)]
+    models: Vec<PsModel>,
+}
+
+#[derive(Deserialize)]
+struct PsModel {
+    name: String,
+    size: u64,
+    #[serde(default)]
+    size_vram: u64,
+    context_length: Option<u64>,
+    expires_at: Option<String>,
+}
+
+#[derive(Deserialize)]
+struct Slot {
+    #[serde(default)]
+    is_processing: bool,
+    #[serde(default)]
+    id_task: i64,
+    #[serde(default)]
+    next_token: Vec<NextToken>,
+}
+
+#[derive(Deserialize)]
+struct NextToken {
+    #[serde(default)]
+    n_decoded: u64,
+}
+
+pub struct Client {
+    pub base: String,
+    agent: ureq::Agent,
+    /// モデル名 → そのモデルが使う blob ファイル名
+    blobs: HashMap<String, Vec<String>>,
+    /// ポートごとの前回の (時刻, タスク番号, 生成済みトークン数)
+    last: HashMap<u16, (Instant, i64, u64)>,
+}
+
+impl Client {
+    pub fn new() -> Self {
+        Self {
+            base: base_url(std::env::var("OLLAMA_HOST").ok().as_deref()),
+            agent: ureq::AgentBuilder::new().timeout(Duration::from_millis(900)).build(),
+            blobs: HashMap::new(),
+            last: HashMap::new(),
+        }
+    }
+
+    /// サーバーに届かなければ None
+    pub fn models(&mut self, runners: &[Runner]) -> Option<Vec<Model>> {
+        let ps: Ps = self.agent.get(&format!("{}/api/ps", self.base)).call().ok()?.into_json().ok()?;
+        let now = chrono::Utc::now();
+        let mut out = Vec::with_capacity(ps.models.len());
+        for m in ps.models {
+            let runner = if runners.is_empty() {
+                None
+            } else {
+                let blobs = self.blobs_of(&m.name);
+                runners.iter().find(|r| blobs.contains(&r.blob)).cloned()
+            };
+            let activity = runner.map(|r| self.activity(r.port)).unwrap_or(Activity::Loaded);
+            let expires_in = m
+                .expires_at
+                .as_deref()
+                .and_then(|s| chrono::DateTime::parse_from_rfc3339(s).ok())
+                .map(|t| (t.with_timezone(&chrono::Utc) - now).num_seconds());
+            out.push(Model { name: m.name, size: m.size, size_vram: m.size_vram, context: m.context_length, expires_in, activity });
+        }
+        Some(out)
+    }
+
+    fn blobs_of(&mut self, model: &str) -> Vec<String> {
+        if let Some(b) = self.blobs.get(model) {
+            return b.clone();
+        }
+        let reply: Option<serde_json::Value> = self
+            .agent
+            .post(&format!("{}/api/show", self.base))
+            .send_json(serde_json::json!({ "model": model }))
+            .ok()
+            .and_then(|r| r.into_json().ok());
+        let Some(file) = reply.as_ref().and_then(|v| v["modelfile"].as_str()) else { return Vec::new() };
+        let blobs: Vec<String> =
+            file.lines().filter_map(|l| l.strip_prefix("FROM ")).map(|p| file_name(p.trim()).to_string()).collect();
+        self.blobs.insert(model.to_string(), blobs.clone());
+        blobs
+    }
+
+    fn activity(&mut self, port: u16) -> Activity {
+        let slots: Option<Vec<Slot>> = self
+            .agent
+            .get(&format!("http://127.0.0.1:{port}/slots"))
+            .call()
+            .ok()
+            .and_then(|r| r.into_json().ok());
+        let Some(slots) = slots else { return Activity::Loaded };
+        let Some(busy) = slots.iter().find(|s| s.is_processing) else {
+            self.last.remove(&port);
+            return Activity::Idle;
+        };
+        let decoded = slots.iter().filter(|s| s.is_processing).flat_map(|s| &s.next_token).map(|t| t.n_decoded).sum();
+        let now = Instant::now();
+        let rate = match self.last.insert(port, (now, busy.id_task, decoded)) {
+            Some((at, task, before)) if task == busy.id_task && decoded > before => {
+                Some((decoded - before) as f32 / now.duration_since(at).as_secs_f32())
+            }
+            _ => None,
+        };
+        Activity::Busy(rate)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn host_forms() {
+        assert_eq!(base_url(None), "http://127.0.0.1:11434");
+        assert_eq!(base_url(Some("0.0.0.0")), "http://127.0.0.1:11434");
+        assert_eq!(base_url(Some("0.0.0.0:8080")), "http://127.0.0.1:8080");
+        assert_eq!(base_url(Some("https://example.test/")), "https://example.test:11434");
+        assert_eq!(base_url(Some(":9000")), "http://127.0.0.1:9000");
+    }
+
+    #[test]
+    fn runner_from_command_line() {
+        let args: Vec<String> =
+            ["llama-server", "--model", r"D:\m\blobs\sha256-abc", "--port", "57567"].map(String::from).to_vec();
+        let r = Runner::from_args(&args).unwrap();
+        assert_eq!((r.blob.as_str(), r.port), ("sha256-abc", 57567));
+        assert!(Runner::from_args(&args[..3]).is_none());
+    }
+}
