@@ -36,8 +36,6 @@
   .button:hover, .button:focus-visible { background:var(--paper); color:var(--ink); }
   .note { margin-top:8px; font-size:13px; color:var(--muted); }
   section { padding:64px 0; }
-  .night { background:var(--night); color:#e8eaf0; }
-  .night p, .night figcaption { color:#9aa2b6; }
   .shots { display:flex; flex-wrap:wrap; gap:40px; align-items:flex-start; justify-content:flex-start; }
   figure { margin:0; }
   figure img { display:block; max-width:100%; height:auto; border-radius:14px; box-shadow:0 18px 50px rgba(0,0,0,.45); }
@@ -51,7 +49,7 @@
   .more { margin-top:28px; }
   .tower { width:100%; max-width:380px; justify-self:center; height:auto; }
   .screen { display:block; max-width:100%; height:auto; border-radius:14px; box-shadow:0 12px 36px rgba(20,22,29,.18); }
-  .intro { display:grid; grid-template-columns:1fr 340px; gap:48px; align-items:center; }
+  .intro { display:grid; grid-template-columns:1fr minmax(0,auto); gap:48px; align-items:center; }
   .intro ul { margin:0; padding-left:1.3em; font-size:18px; }
   .intro li { margin-bottom:10px; }
   .article > p, .article > .profile { max-width:760px; }
@@ -106,6 +104,7 @@
         <li>トレイに常駐して、見たいときに開けます。</li>
         <li>モデルごとのメモリ量を、実際に測って表示します。</li>
         <li>生成の速さ (tok/s) も分かります。</li>
+        <li>使い終わったモデルは、ボタンで解放できます。</li>
         <li><code>ollama ps</code> と違い、表示し続けます。</li>
       </ul>
       <img class="screen" src="img/compact.png" width="340" height="275" alt="小型モードの画面。CPU、GPU、VRAM、RAM のバーと、ロード中の 2 モデル">
@@ -137,10 +136,10 @@
   </div>
 </section>
 
-<section class="night">
+<section class="soft">
   <div class="wrap">
     <h2>3 つの画面を使い分けられます</h2>
-    <div class="shots">
+    <div class="shots light">
       <figure>
         <h3>小型</h3>
         <img src="img/compact.png" width="340" height="275" loading="lazy" alt="小型モード。4 本のバーとロード中の 2 モデル">
@@ -155,7 +154,22 @@
   </div>
 </section>
 
-<section id="larry">
+<section>
+  <div class="wrap">
+    <h2>使い終わったモデルは、ボタンで解放できます</h2>
+    <div class="intro">
+      <ul>
+        <li>モデルの「解放」を押すと、メモリから降ろします (unload)。</li>
+        <li>VRAM と RAM が空くので、ほかのモデルやアプリに回せます。</li>
+        <li>モデルのファイルは消えません。次に使うときは、また読み込みます。</li>
+        <li>生成中のモデルは、その処理が終わってから降ります。</li>
+      </ul>
+      <img class="screen" src="img/unload.png" width="459" height="128" loading="lazy" alt="詳細モードのモデルの行。合計メモリの右に「解放」ボタンがある">
+    </div>
+  </div>
+</section>
+
+<section id="larry" class="soft">
   <div class="wrap">
     <h3>ラリーモード</h3>
     <p>見張り番のラマ、Larry が、いまの状態を絵と言葉で知らせます。</p>
@@ -184,19 +198,20 @@
   </div>
 </section>
 
-<section class="soft">
+<section>
   <div class="wrap">
     <h2>ダークもライトも選べます</h2>
     <p>見出しの ☀ / ☾ で切り替えます。一度も押さなければ、OS の設定に合わせます。</p>
     <div class="shots light" style="margin-top:28px;">
+      <figure><img src="img/detail.png" width="460" height="570" loading="lazy" alt="ダークの詳細モード"><figcaption>ダークの画面です。</figcaption></figure>
       <figure><img src="img/detail-light.png" width="460" height="570" loading="lazy" alt="ライトの詳細モード"><figcaption>ライトの画面です。</figcaption></figure>
     </div>
   </div>
 </section>
 
-<section id="start">
+<section id="start" class="soft">
   <div class="wrap">
-      <h2>使い始める</h2>
+      <h2>あなたのパソコンにラリーを派遣しましょう</h2>
       <p><a class="button" data-download href="https://github.com/equinox79/ollama-guitop/releases/latest">Windows 版をダウンロード (無料)</a></p>
       <p class="note"><a href="https://github.com/equinox79/ollama-guitop/releases/latest">ほかの OS のファイルを選ぶ</a></p>
       <p>先に <a href="https://ollama.com/download">Ollama</a> を入れて、起動しておいてください。次に、OS に合ったファイルを展開して、実行ファイルを起動します。</p>
