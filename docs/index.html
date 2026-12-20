@@ -38,24 +38,29 @@
   section { padding:64px 0; }
   .night { background:var(--night); color:#e8eaf0; }
   .night p, .night figcaption { color:#9aa2b6; }
-  .shots { display:flex; flex-wrap:wrap; gap:40px; align-items:flex-start; justify-content:center; }
+  .shots { display:flex; flex-wrap:wrap; gap:40px; align-items:flex-start; justify-content:flex-start; }
   figure { margin:0; }
   figure img { display:block; max-width:100%; height:auto; border-radius:14px; box-shadow:0 18px 50px rgba(0,0,0,.45); }
   figcaption { margin-top:14px; font-size:14px; max-width:460px; }
-  .hero figure img, .light figure img { box-shadow:0 12px 36px rgba(20,22,29,.18); margin:0 auto; }
-  .strengths { padding:0 0 64px; }
-  .cards { display:grid; grid-template-columns:repeat(auto-fit,minmax(270px,1fr)); gap:18px; }
-  .card { border:2px solid var(--line); border-radius:16px; padding:20px 22px; }
-  .card p { color:var(--muted); font-size:15px; margin:0; }
+  .hero figure img, .light figure img { box-shadow:0 12px 36px rgba(20,22,29,.18); }
   .soft { background:var(--soft); }
   .poses { display:grid; grid-template-columns:repeat(4,1fr); gap:36px 24px; text-align:center; }
   .pose img { display:block; width:100%; height:200px; object-fit:contain; margin:0 auto 10px;
               box-shadow:none; border-radius:0; }
   .pose p { color:var(--muted); font-size:15px; margin:0; }
-  .more { margin-top:28px; text-align:center; }
+  .more { margin-top:28px; }
   .tower { width:100%; max-width:380px; justify-self:center; height:auto; }
-  .peek { padding:0 0 56px; }
-  .peek img { display:block; max-width:100%; height:auto; margin:0 auto; border-radius:14px; box-shadow:0 12px 36px rgba(20,22,29,.18); }
+  .screen { display:block; max-width:100%; height:auto; border-radius:14px; box-shadow:0 12px 36px rgba(20,22,29,.18); }
+  .intro { display:grid; grid-template-columns:1fr 340px; gap:48px; align-items:center; }
+  .intro ul { margin:0; padding-left:1.3em; font-size:18px; }
+  .intro li { margin-bottom:10px; }
+  .article > p, .article > .profile { max-width:760px; }
+  .illust { display:block; width:100%; max-width:760px; height:auto; margin:28px 0 0; }
+  .article h3 { margin:40px 0 10px; }
+  .profile { display:flex; gap:20px; align-items:center; }
+  .profile img { flex:none; border-radius:50%; border:2px solid var(--line); background:#fff; }
+  .profile p { margin:0; }
+  .profile small { color:var(--muted); }
   pre { background:var(--night); color:#e8eaf0; padding:18px 20px; border-radius:12px; overflow-x:auto; font-size:14px; }
   code { font-family:Consolas,"SFMono-Regular",Menlo,monospace; }
   table { border-collapse:collapse; width:100%; font-size:15px; }
@@ -64,6 +69,7 @@
   @media (max-width:760px) {
     nav { gap:8px; font-size:14px; }
     nav .links { gap:12px; font-size:13px; }
+    .intro { grid-template-columns:1fr; gap:24px; }
     .hero { grid-template-columns:1fr; gap:28px; padding-top:12px; }
     .poses { grid-template-columns:repeat(2,1fr); }
     .pose img { height:150px; }
@@ -79,25 +85,51 @@
   <header class="hero">
     <div>
       <h1><span>そのモデル、</span><span>GPU に載っていますか？</span></h1>
-      <p class="lead">Ollama の VRAM と RAM の使用量、生成の速さを、トレイからすぐ確認できます。</p>
-      <a class="button" data-windows-zip href="https://github.com/equinox79/ollama-guitop/releases/latest">Windows 版をダウンロード (無料)</a>
-      <p class="note">手元の PC で LLM を動かすソフト <a href="https://ollama.com/download">Ollama</a> と一緒に使います。<br><a href="#start">macOS と Linux の版</a>もあります (実機では確認していません)。</p>
+      <p class="lead">見張り番のラマ、Larry が、Ollama の VRAM と RAM の使用量、生成の速さをトレイから知らせます。</p>
+      <a class="button" data-download href="https://github.com/equinox79/ollama-guitop/releases/latest">Windows 版をダウンロード (無料)</a>
+      <p class="note">手元の PC で LLM を動かすソフト <a href="https://ollama.com/download">Ollama</a> と一緒に使います。<br><a href="#start" data-others>macOS と Linux の版</a>もあります (実機では確認していません)。</p>
     </div>
     <img class="tower" src="img/watchtower.jpg" width="780" height="1128" alt="見張り台の上から双眼鏡で見張るラマ">
   </header>
 
-  <figure class="peek">
-    <img src="img/compact.png" width="340" height="275" alt="小型モードの画面。CPU、GPU、VRAM、RAM のバーと、ロード中の 2 モデル">
-  </figure>
+</div>
 
-  <div class="strengths">
-    <div class="cards">
-      <div class="card"><h3>CPU への退避に気づけます</h3><p>バーの紫は VRAM、水色は RAM です。CPU で動いているモデルは、水色だけになります。</p></div>
-      <div class="card"><h3>実際のメモリ量を測ります</h3><p>実行プロセスの VRAM と RAM を測ります。測れない環境では、Ollama の報告値と分かる形で表示します。</p></div>
-      <div class="card"><h3>接続先は Ollama だけです</h3><p><code>OLLAMA_HOST</code> で別のマシンの Ollama も指定できます。ただし CPU、GPU、システムメモリは、このアプリを動かしている PC の値です。</p></div>
+<section class="soft">
+  <div class="wrap">
+    <h2>Ollama Watch Towerの紹介</h2>
+    <div class="intro">
+      <ul>
+        <li>Ollama の様子を見る、無料のモニターです。</li>
+        <li>トレイに常駐して、見たいときに開けます。</li>
+        <li>モデルごとのメモリ量を、実際に測って表示します。</li>
+        <li>生成の速さ (tok/s) も分かります。</li>
+        <li><code>ollama ps</code> と違い、表示し続けます。</li>
+      </ul>
+      <img class="screen" src="img/compact.png" width="340" height="275" alt="小型モードの画面。CPU、GPU、VRAM、RAM のバーと、ロード中の 2 モデル">
     </div>
   </div>
-</div>
+</section>
+
+<section>
+  <div class="wrap article">
+    <h2>監視員「ラリー」に聞いてみました</h2>
+    <div class="profile">
+      <img src="img/larry/face.png" width="120" height="120" alt="ラリーの顔。眠そうな目のラマ">
+      <p>見張り台で Ollama を見守っているラマのラリーに、仕事の中身を聞きました。いつも眠そうですが、数字は見逃しません。<br><small>ラリーはこのアプリのマスコットです。インタビューは紹介のための創作です。</small></p>
+    </div>
+
+    <img class="illust" src="img/interview.webp" width="1152" height="864" loading="lazy" alt="肘掛け椅子に座るラリーに、記者がマイクを向けてインタビューしている絵">
+
+    <h3>どんな仕事をしていますか？ どんな情報を監視しているのですか？</h3>
+    <p class="a"><b>ラリー</b>「見張り台から、Ollama を 1 秒ごとに見ているよ。どのモデルがメモリに載っているか、生成中か待機中か、どれくらいの速さ (tok/s) か、あとどれくらいで降りるか。PC のほうは、CPU、GPU、VRAM、システムメモリ、それに温度と電力だね。Windows で GPU の値が分かるのは、NVIDIA だけなんだ。」</p>
+
+    <h3>あなたが描いたグラフから何が分かるの？</h3>
+    <p class="a"><b>ラリー</b>「丸いゲージは今の使用率、下の折れ線は直近 1 分の動きだよ。モデルのバーは、紫が VRAM、水色が RAM。全部水色なら、CPU だけで動いている。一部だけ CPU 側にいるときは、詳細モードに『（一部CPU）』と出るんだ。GPU に全部載っていても水色は少し出るから、そこは慌てないで。システムメモリのバーを見れば、そのうち Ollama がどれだけ使っているかも分かるよ。」</p>
+
+    <h3>あなたが特に気をつけていることは？</h3>
+    <p class="a"><b>ラリー</b>「分からないことを、分かったふりしないことだね。メモリ量はモデルを動かすプロセスから直接測るけれど、測れないときは『Ollama報告値』と書く (macOS はいつもこれ)。それから、アプリがつなぐのは指定した Ollama だけ。<code>OLLAMA_HOST</code> で別のマシンも見られるけれど、そのときも CPU、GPU、システムメモリは僕がいる PC の値だから、気をつけて。」</p>
+  </div>
+</section>
 
 <section class="night">
   <div class="wrap">
@@ -151,8 +183,7 @@
     <h2>ダークもライトも選べます</h2>
     <p>見出しの ☀ / ☾ で切り替えます。一度も押さなければ、OS の設定に合わせます。</p>
     <div class="shots light" style="margin-top:28px;">
-      <figure><img src="img/compact.png" width="340" height="275" loading="lazy" alt="ダークの小型モード"><figcaption>ダーク</figcaption></figure>
-      <figure><img src="img/compact-light.png" width="340" height="275" loading="lazy" alt="ライトの小型モード"><figcaption>ライト</figcaption></figure>
+      <figure><img src="img/detail-light.png" width="460" height="570" loading="lazy" alt="ライトの詳細モード"><figcaption>ライトの画面です。</figcaption></figure>
     </div>
   </div>
 </section>
@@ -160,7 +191,8 @@
 <section id="start">
   <div class="wrap">
       <h2>使い始める</h2>
-      <p><a class="button" href="https://github.com/equinox79/ollama-guitop/releases/latest">最新版をダウンロード</a></p>
+      <p><a class="button" data-download href="https://github.com/equinox79/ollama-guitop/releases/latest">Windows 版をダウンロード (無料)</a></p>
+      <p class="note"><a href="https://github.com/equinox79/ollama-guitop/releases/latest">ほかの OS のファイルを選ぶ</a></p>
       <p>先に <a href="https://ollama.com/download">Ollama</a> を入れて、起動しておいてください。次に、OS に合ったファイルを展開して、実行ファイルを起動します。</p>
       <table style="margin-bottom:16px;">
         <tr><th>OS</th><th>ファイル名の末尾</th><th>GPU の表示</th><th>動作確認</th></tr>
@@ -184,12 +216,33 @@
 </footer>
 
 <script>
-  // 配布ファイル名には版が入るので、最新の Windows 版の URL は GitHub に問い合わせる
+  // 見ている人の OS に合わせてボタンを替える。判定できないときやスマホでは Windows のまま
+  const ua = navigator.userAgent;
+  const phone = /Android|iPhone|iPad|Mobile/.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1);
+  const os = phone ? 'windows'
+    : /Macintosh/.test(ua) ? 'macos'
+    : /Linux x86_64/.test(ua) ? 'linux'
+    : 'windows';
+  const builds = {
+    windows: { file: 'windows-x64.zip', label: 'Windows 版をダウンロード (無料)' },
+    // ブラウザーからは Intel の Mac と区別できないので、ボタンに書いておく
+    macos: { file: 'macos-arm64.tar.gz', label: 'macOS 版をダウンロード (Apple Silicon、無料)', others: 'Windows と Linux の版' },
+    linux: { file: 'linux-x64.tar.gz', label: 'Linux 版をダウンロード (x64、無料)', others: 'Windows と macOS の版' },
+  };
+  const build = builds[os];
+  const buttons = document.querySelectorAll('[data-download]');
+  buttons.forEach(a => a.textContent = build.label);
+  if (build.others) {
+    const others = document.querySelector('[data-others]');
+    others.textContent = build.others;
+    others.nextSibling.textContent = 'もあります。この OS 版は、実機では確認していません。';
+  }
+  // 配布ファイル名には版が入るので、最新版の URL は GitHub に問い合わせる
   fetch('https://api.github.com/repos/equinox79/ollama-guitop/releases/latest')
     .then(r => r.ok ? r.json() : Promise.reject(r.status))
     .then(release => {
-      const zip = release.assets.find(a => a.name.endsWith('windows-x64.zip'));
-      if (zip) document.querySelectorAll('[data-windows-zip]').forEach(a => a.href = zip.browser_download_url);
+      const asset = release.assets.find(a => a.name.endsWith(build.file));
+      if (asset) buttons.forEach(a => a.href = asset.browser_download_url);
     })
     .catch(() => {});
 </script>
