@@ -14,6 +14,8 @@ pub struct Settings {
     /// 窓の右下の位置（画面全体の座標。Windows は物理ピクセル）。None はトレイの近く
     pub position: Option<(i32, i32)>,
     pub theme: Theme,
+    /// ラリーモード。true のときは compact より優先する
+    pub larry: bool,
 }
 
 impl Settings {

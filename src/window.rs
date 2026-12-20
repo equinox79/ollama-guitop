@@ -39,7 +39,16 @@ pub fn restore(anchor: (i32, i32), size: (i32, i32), areas: &[Area]) -> Option<(
     Some((i, area.clamp((want.x, want.y), size)))
 }
 
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub enum Mode {
+    #[default]
+    Detail,
+    Compact,
+    Larry,
+}
+
 const DETAIL: (f32, f32) = (460., 570.);
+const LARRY: (f32, f32) = (720., 500.);
 const COMPACT_WIDTH: f32 = 340.;
 /// 小型モードの 1 モデル分の高さと、その間隔
 pub const COMPACT_MODEL: f32 = 50.;
@@ -48,9 +57,11 @@ pub const COMPACT_GAP: f32 = 8.;
 const COMPACT_VISIBLE: usize = 5;
 
 /// 小型モードはロード中のモデルの数に高さを合わせる
-pub fn wanted_size(compact: bool, models: usize) -> Size<Pixels> {
-    if !compact {
-        return size(px(DETAIL.0), px(DETAIL.1));
+pub fn wanted_size(mode: Mode, models: usize) -> Size<Pixels> {
+    match mode {
+        Mode::Detail => return size(px(DETAIL.0), px(DETAIL.1)),
+        Mode::Larry => return size(px(LARRY.0), px(LARRY.1)),
+        Mode::Compact => {}
     }
     // 余白・見出し・4 本のバー・区切り線
     let fixed = 12. * 2. + 28. + 90. + 1. + COMPACT_GAP * 3.;

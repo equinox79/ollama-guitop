@@ -2,7 +2,8 @@
 //! モデルごとの llama-server が持つ /slots から取る（同じマシンで動いているときだけ）。
 
 use std::collections::HashMap;
-use std::time::{Duration, Instant};
+use std::path::{Path, PathBuf};
+use std::time::{Duration, Instant, SystemTime};
 
 use serde::Deserialize;
 
@@ -77,6 +78,23 @@ pub fn base_url(env: Option<&str>) -> String {
         h => h,
     };
     format!("{scheme}://{host}:{port}")
+}
+
+fn models_dir() -> Option<PathBuf> {
+    if let Some(dir) = std::env::var_os("OLLAMA_MODELS").filter(|d| !d.is_empty()) {
+        return Some(dir.into());
+    }
+    let home = std::env::var_os(if cfg!(windows) { "USERPROFILE" } else { "HOME" })?;
+    Some(Path::new(&home).join(".ollama").join("models"))
+}
+
+/// 中断した取得の残りは数えないように、直近に書き込まれたものだけを見る
+fn writing_partial(blobs: &Path, now: SystemTime) -> bool {
+    let Ok(entries) = std::fs::read_dir(blobs) else { return false };
+    entries.flatten().filter(|e| e.file_name().to_string_lossy().contains("-partial")).any(|e| {
+        let modified = std::fs::metadata(e.path()).and_then(|m| m.modified());
+        modified.is_ok_and(|t| now.duration_since(t).map_or(true, |age| age < Duration::from_secs(10)))
+    })
 }
 
 #[derive(Deserialize)]
@@ -156,6 +174,20 @@ impl Client {
         Some(out)
     }
 
+    /// 読み込み中の実行プロセスは、/health に 503 を返す
+    pub fn loading(&self, runners: &[Runner]) -> bool {
+        runners.iter().any(|r| {
+            let reply = self.agent.get(&format!("http://127.0.0.1:{}/health", r.port)).call();
+            matches!(reply, Err(ureq::Error::Status(503, _)))
+        })
+    }
+
+    /// 取得中かどうかは API では分からないので、モデル置き場の書きかけのファイルを見る
+    pub fn pulling(&self) -> bool {
+        let local = self.base.contains("//127.0.0.1:") || self.base.contains("//localhost:");
+        local && models_dir().is_some_and(|d| writing_partial(&d.join("blobs"), SystemTime::now()))
+    }
+
     fn blobs_of(&mut self, model: &str) -> Vec<String> {
         if let Some(b) = self.blobs.get(model) {
             return b.clone();
@@ -208,6 +240,18 @@ mod tests {
         assert_eq!(base_url(Some("0.0.0.0:8080")), "http://127.0.0.1:8080");
         assert_eq!(base_url(Some("https://example.test/")), "https://example.test:11434");
         assert_eq!(base_url(Some(":9000")), "http://127.0.0.1:9000");
+    }
+
+    #[test]
+    fn only_fresh_partial_files_count() {
+        let dir = std::env::temp_dir().join(format!("ollama-watchtower-partial-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("sha256-abc"), "x").unwrap();
+        assert!(!writing_partial(&dir, SystemTime::now()));
+        std::fs::write(dir.join("sha256-def-partial-0"), "x").unwrap();
+        assert!(writing_partial(&dir, SystemTime::now()));
+        assert!(!writing_partial(&dir, SystemTime::now() + Duration::from_secs(60)));
+        std::fs::remove_dir_all(&dir).unwrap();
     }
 
     #[test]

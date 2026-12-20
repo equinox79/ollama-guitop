@@ -24,6 +24,10 @@ pub struct Snapshot {
     pub host: String,
     /// None はサーバーに接続できない
     pub models: Option<Vec<Model>>,
+    /// 実行プロセスがモデルを読み込んでいる最中
+    pub loading: bool,
+    /// モデルを取得（pull）している最中。同じマシンのときだけ分かる
+    pub pulling: bool,
 }
 
 pub fn start() -> UnboundedReceiver<Snapshot> {
@@ -82,6 +86,8 @@ pub fn start() -> UnboundedReceiver<Snapshot> {
                 gpu: gpu.sample(),
                 host: ollama.base.split("://").nth(1).unwrap_or(&ollama.base).replace("127.0.0.1", "localhost"),
                 models: ollama.models(&runners),
+                loading: ollama.loading(&runners),
+                pulling: ollama.pulling(),
             };
             if tx.unbounded_send(snap).is_err() {
                 return;

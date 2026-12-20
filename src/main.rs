@@ -8,6 +8,7 @@
 mod autostart;
 mod gpu;
 mod gpu_procs;
+mod larry;
 mod ollama;
 mod sampler;
 mod settings;
@@ -118,7 +119,7 @@ fn open(cx: &mut App) {
 /// macOS はメニューバーが上なので右上、ほかは右下。Windows は開いた後に window::place で置き直す
 fn initial_bounds(cx: &App) -> (Bounds<gpui::Pixels>, Option<gpui::DisplayId>) {
     let m = cx.global::<Shell>().monitor.read(cx);
-    let want = window::wanted_size(m.compact, m.model_count());
+    let want = window::wanted_size(m.mode, m.model_count());
     #[cfg(not(windows))]
     if let Some(anchor) = settings::Settings::load().position {
         let displays = cx.displays();
@@ -167,7 +168,11 @@ fn main() {
             let mut m = ui::Monitor::default();
             m.pinned = pinned;
             let saved = settings::Settings::load();
-            m.compact = saved.compact;
+            m.mode = match (saved.larry, saved.compact) {
+                (true, _) => window::Mode::Larry,
+                (false, true) => window::Mode::Compact,
+                _ => window::Mode::Detail,
+            };
             m.theme = saved.theme;
             m
         });

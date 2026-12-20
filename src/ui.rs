@@ -7,15 +7,16 @@ use std::time::Duration;
 
 use gpui::{
     Background, Context, Entity, FontWeight, Image, ImageFormat, img, LineCap, LineJoin, MouseButton, PathBuilder, PathStyle, Pixels, Point,
-    SharedString, Size, StrokeOptions, Window, WindowAppearance, WindowControlArea, canvas, div, point,
+    ObjectFit, SharedString, Size, StrokeOptions, Window, WindowAppearance, WindowControlArea, canvas, div, point,
     prelude::*, px, relative, rgb, rgba,
 };
 
+use crate::larry;
 use crate::ollama::{Activity, Memory, Model};
 use crate::sampler::Snapshot;
 use crate::theme::{Theme, light_now, pal, set_light};
 use crate::settings::Settings;
-use crate::window::{COMPACT_GAP, COMPACT_MODEL, Placed, anchor, fit, place, wanted_size};
+use crate::window::{COMPACT_GAP, COMPACT_MODEL, Mode, Placed, anchor, fit, place, wanted_size};
 
 const HISTORY: usize = 60;
 
@@ -32,8 +33,10 @@ pub struct Monitor {
     vram: VecDeque<f32>,
     /// 固定中は、他の窓を触っても閉じない
     pub pinned: bool,
-    pub compact: bool,
+    pub mode: Mode,
     pub theme: Theme,
+    /// モデルが解放されたことを見せる残り回数（1 回 = 1 秒）
+    unloaded: u8,
 }
 
 impl Monitor {
@@ -54,6 +57,11 @@ impl Monitor {
             add(|m| &mut m.gpu, g.util / 100.);
             add(|m| &mut m.vram, ratio(g.vram_used, g.vram_total));
         }
+        let gone = match (&self.snap.models, &snap.models) {
+            (Some(before), Some(now)) => before.iter().any(|b| now.iter().all(|n| n.name != b.name)),
+            _ => false,
+        };
+        self.unloaded = if gone { 5 } else { self.unloaded.saturating_sub(1) };
         self.snap = snap;
     }
 }
@@ -83,7 +91,7 @@ impl Popover {
         })
         .detach();
         let m = monitor.read(cx);
-        let size = wanted_size(m.compact, m.model_count());
+        let size = wanted_size(m.mode, m.model_count());
         let placed = Placed::default();
         place(window, Settings::load().position, size, placed.clone(), cx);
         cx.observe_window_bounds(window, |this, window, cx| this.moved(window, cx)).detach();
@@ -96,7 +104,7 @@ impl Render for Popover {
         let system_is_light = matches!(window.appearance(), WindowAppearance::Light | WindowAppearance::VibrantLight);
         let m = self.monitor.read(cx);
         set_light(m.theme.is_light(system_is_light));
-        let (compact, wanted) = (m.compact, wanted_size(m.compact, m.model_count()));
+        let (mode, wanted) = (m.mode, wanted_size(m.mode, m.model_count()));
         if wanted != self.size {
             self.size = wanted;
             fit(window, wanted, self.placed.clone(), cx);
@@ -112,7 +120,7 @@ impl Render for Popover {
             .when(cfg!(windows), |d| d.font_family("Segoe UI"));
         let m = self.monitor.read(cx);
         let s = &m.snap;
-        if compact {
+        if mode == Mode::Compact {
             return root
                 .gap(px(COMPACT_GAP))
                 .p(px(12.))
@@ -121,26 +129,18 @@ impl Render for Popover {
                 .child(div().flex_none().h(px(1.)).bg(rgb(pal().line)))
                 .child(compact_models(s));
         }
+        if mode == Mode::Larry {
+            return root.gap(px(10.)).p(px(14.)).child(header).child(larry_view(m));
+        }
         let gpu = s.gpu.as_ref();
 
         let cpu_sub = match s.cpu_temp {
             Some(t) => format!("{} · {t:.0}°C", s.cpu_name),
             None => s.cpu_name.clone(),
         };
-        let gpu_sub = match gpu {
-            Some(g) => {
-                let mut parts = vec![g.name.clone()];
-                parts.extend(g.temp.map(|t| format!("{t}°C")));
-                parts.extend(g.power_w.map(|w| format!("{w:.0}W")));
-                parts.join(" · ")
-            }
-            None => "GPU 情報なし".into(),
-        };
-        let vram_sub = match gpu {
-            Some(g) if g.vram_total > 0 => format!("{:.1} / {:.1} GB", gib(g.vram_used), gib(g.vram_total)),
-            Some(g) => format!("{:.1} GB 使用", gib(g.vram_used)),
-            None => "—".into(),
-        };
+        let gpu_sub = gpu_sub(s);
+        let vram_sub = vram_sub(s);
+
 
         root.gap(px(10.))
             .p(px(14.))
@@ -161,15 +161,8 @@ impl Render for Popover {
             )
             .child(memory(s))
             .child(models(s))
-            .child(
-                div()
-                    .flex()
-                    .justify_between()
-                    .text_size(px(11.))
-                    .text_color(rgb(pal().gray))
-                    .child(format!("{} {} · 更新 1秒間隔", if s.models.is_some() { "稼働中" } else { "停止中" }, s.host))
-                    .child("トレイ常駐 · クリックで開閉"),
-            )
+            .child(footer(s))
+
     }
 }
 
@@ -177,7 +170,8 @@ impl Popover {
     fn header(&self, cx: &mut Context<Self>) -> gpui::Div {
         let m = self.monitor.read(cx);
         let online = m.snap.models.is_some();
-        let (pinned, compact) = (m.pinned, m.compact);
+        let (pinned, current) = (m.pinned, m.mode);
+        let compact = current == Mode::Compact;
         let status = if m.snap.host.is_empty() {
             "接続中…".to_string()
         } else {
@@ -197,17 +191,23 @@ impl Popover {
                 .occlude()
                 .child(label)
         };
-        let mode = |id: &'static str, label: &'static str, value: bool| {
+        let mode = |id: &'static str, label: &'static str, value: Mode| {
+            let on = current == value;
             div()
                 .id(id)
-                .px(px(8.))
+                .flex()
+                .items_center()
+                .gap(px(3.))
+                .px(px(if compact { 6. } else { 8. }))
                 .py(px(1.))
                 .rounded(px(6.))
-                .text_color(rgb(if compact == value { 0xffffff } else { pal().muted }))
-                .when(compact == value, |d| d.bg(rgb(pal().blue)))
+                .text_color(rgb(if on { 0xffffff } else { pal().muted }))
+                .when(on, |d| d.bg(rgb(pal().blue)))
                 .cursor_pointer()
-                .child(label)
-                .on_click(cx.listener(move |this, _, _, cx| this.set_compact(value, cx)))
+                .on_click(cx.listener(move |this, _, _, cx| this.set_mode(value, cx)))
+                .when(value == Mode::Larry, |d| d.child(img(LOGO.clone()).size(px(14.)).flex_none()))
+                // 小型は幅が狭いので、ラリーは絵だけにする
+                .when(!(compact && value == Mode::Larry), |d| d.child(label))
         };
         let modes = div()
             .flex()
@@ -216,8 +216,9 @@ impl Popover {
             .p(px(2.))
             .rounded(px(8.))
             .bg(rgb(pal().track))
-            .child(mode("detail", "詳細", false))
-            .child(mode("compact", "小型", true));
+            .child(mode("detail", "詳細", Mode::Detail))
+            .child(mode("compact", "小型", Mode::Compact))
+            .child(mode("larry", "ラリー", Mode::Larry));
         let title = if compact {
             // 小型では、稼働状態を見出しの代わりにする
             div().flex().items_center().gap(px(8.)).child(dot(if online { pal().green } else { pal().red })).child(
@@ -285,15 +286,97 @@ impl Popover {
         .detach();
     }
 
-    fn set_compact(&mut self, compact: bool, cx: &mut Context<Self>) {
+    fn set_mode(&mut self, mode: Mode, cx: &mut Context<Self>) {
         self.monitor.update(cx, |m, cx| {
-            if m.compact != compact {
-                m.compact = compact;
-                Settings::update(|s| s.compact = compact);
+            if m.mode != mode {
+                m.mode = mode;
+                Settings::update(|s| {
+                    s.compact = mode == Mode::Compact;
+                    s.larry = mode == Mode::Larry;
+                });
                 cx.notify();
             }
         })
     }
+}
+
+fn gpu_sub(s: &Snapshot) -> String {
+    let Some(g) = &s.gpu else { return "GPU 情報なし".into() };
+    let mut parts = vec![g.name.clone()];
+    parts.extend(g.temp.map(|t| format!("{t}°C")));
+    parts.extend(g.power_w.map(|w| format!("{w:.0}W")));
+    parts.join(" · ")
+}
+
+fn vram_sub(s: &Snapshot) -> String {
+    match &s.gpu {
+        Some(g) if g.vram_total > 0 => format!("{:.1} / {:.1} GB", gib(g.vram_used), gib(g.vram_total)),
+        Some(g) => format!("{:.1} GB 使用", gib(g.vram_used)),
+        None => "—".into(),
+    }
+}
+
+fn footer(s: &Snapshot) -> gpui::Div {
+    div()
+        .flex()
+        .flex_none()
+        .justify_between()
+        .text_size(px(11.))
+        .text_color(rgb(pal().gray))
+        .child(format!("{} {} · 更新 1秒間隔", if s.models.is_some() { "稼働中" } else { "停止中" }, s.host))
+        .child("トレイ常駐 · クリックで開閉")
+}
+
+/// ラリーモード。左に状態の絵、右に数値
+fn larry_view(m: &Monitor) -> gpui::Div {
+    let s = &m.snap;
+    let (pose, status) = larry::choose(s, m.unloaded > 0);
+    let gpu = s.gpu.as_ref();
+    let vram = gpu.filter(|g| g.vram_total > 0).map(|g| ratio(g.vram_used, g.vram_total));
+    let art = card()
+        .flex()
+        .flex_col()
+        .flex_none()
+        .w(px(264.))
+        // 絵の縦横比で枠が伸びないように、絵は枠の上に重ねて置く
+        .child(
+            div().relative().flex_1().min_h_0().m(px(8.)).overflow_hidden().child(
+                img(pose.image(!light_now())).absolute().top_0().left_0().size_full().object_fit(ObjectFit::Contain),
+            ),
+        )
+        .child(div().flex_none().h(px(1.)).bg(rgb(pal().line)))
+        .child(div().flex().flex_none().justify_center().py(px(8.)).child(format!("状態: {status}")));
+    let stats = div()
+        .flex()
+        .flex_none()
+        .gap(px(8.))
+        .child(stat("CPU", Some(s.cpu / 100.), pal().blue, s.cpu_name.clone(), &m.cpu))
+        .child(stat("GPU", gpu.map(|g| g.util / 100.), pal().green, gpu_sub(s), &m.gpu))
+        .child(stat("VRAM", vram, pal().purple, vram_sub(s), &m.vram));
+    div().flex().flex_1().min_h_0().gap(px(10.)).child(art).child(
+        div().flex().flex_col().flex_1().min_w_0().min_h_0().gap(px(8.)).child(stats).child(memory(s)).child(models(s)).child(footer(s)),
+    )
+}
+
+/// ラリーモードの数値。円の代わりに、数字と折れ線だけにする
+fn stat(label: &'static str, value: Option<f32>, color: u32, sub: String, history: &VecDeque<f32>) -> gpui::Div {
+    card()
+        .flex()
+        .flex_col()
+        .flex_1()
+        .min_w_0()
+        .gap(px(2.))
+        .px(px(10.))
+        .py(px(7.))
+        .child(
+            div()
+                .flex()
+                .justify_between()
+                .child(div().text_color(rgb(pal().muted)).child(label))
+                .child(div().font_weight(FontWeight::BOLD).child(value.map_or_else(|| "—".into(), |v| format!("{:.0}%", v * 100.)))),
+        )
+        .child(div().truncate().text_size(px(10.)).text_color(rgb(pal().muted)).child(SharedString::from(sub)))
+        .child(sparkline(history.iter().copied().collect(), color))
 }
 
 /// 小型モードの CPU・GPU・VRAM・RAM
