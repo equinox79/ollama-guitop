@@ -1,12 +1,12 @@
 //! ポップオーバーの画面
 
-use std::collections::VecDeque;
+use std::collections::{HashSet, VecDeque};
 use std::f32::consts::TAU;
 use std::sync::{Arc, LazyLock};
 use std::time::Duration;
 
 use gpui::{
-    Background, Context, Entity, FontWeight, Image, ImageFormat, img, LineCap, LineJoin, MouseButton, PathBuilder, PathStyle, Pixels, Point,
+    App, Background, Context, Entity, FontWeight, Image, ImageFormat, img, LineCap, LineJoin, MouseButton, PathBuilder, PathStyle, Pixels, Point,
     ObjectFit, SharedString, Size, StrokeOptions, Window, WindowAppearance, WindowControlArea, canvas, div, point,
     prelude::*, px, relative, rgb, rgba,
 };
@@ -40,6 +40,8 @@ pub struct Monitor {
     /// モデルが解放されたことを見せる残り回数（1 回 = 1 秒）
     unloaded: u8,
     pull_hold: u8,
+    /// unload を頼んで、まだ一覧から消えていないモデル
+    unloading: HashSet<String>,
 }
 
 impl Monitor {
@@ -67,6 +69,7 @@ impl Monitor {
             _ => false,
         };
         self.unloaded = if gone { 5 } else { self.unloaded.saturating_sub(1) };
+        self.unloading.retain(|name| snap.models.iter().flatten().any(|m| &m.name == name));
         self.snap = snap;
     }
 }
@@ -132,10 +135,10 @@ impl Render for Popover {
                 .child(header)
                 .child(compact_meters(s))
                 .child(div().flex_none().h(px(1.)).bg(rgb(pal().line)))
-                .child(compact_models(s));
+                .child(compact_models(m, &self.monitor));
         }
         if mode == Mode::Larry {
-            return root.gap(px(10.)).p(px(14.)).child(header).child(larry_view(m));
+            return root.gap(px(10.)).p(px(14.)).child(header).child(larry_view(m, &self.monitor));
         }
         let gpu = s.gpu.as_ref();
 
@@ -165,7 +168,7 @@ impl Render for Popover {
                     )),
             )
             .child(memory(s))
-            .child(models(s))
+            .child(models(m, &self.monitor))
             .child(footer(s))
 
     }
@@ -333,7 +336,7 @@ fn footer(s: &Snapshot) -> gpui::Div {
 }
 
 /// ラリーモード。左に状態の絵、右に数値
-fn larry_view(m: &Monitor) -> gpui::Div {
+fn larry_view(m: &Monitor, monitor: &Entity<Monitor>) -> gpui::Div {
     let s = &m.snap;
     let (pose, status) = larry::choose(s, m.unloaded > 0);
     let gpu = s.gpu.as_ref();
@@ -359,7 +362,7 @@ fn larry_view(m: &Monitor) -> gpui::Div {
         .child(stat("GPU", gpu.map(|g| g.util / 100.), pal().green, gpu_sub(s), &m.gpu))
         .child(stat("VRAM", vram, pal().purple, vram_sub(s), &m.vram));
     div().flex().flex_1().min_h_0().gap(px(10.)).child(art).child(
-        div().flex().flex_col().flex_1().min_w_0().min_h_0().gap(px(8.)).child(stats).child(memory(s)).child(models(s)).child(footer(s)),
+        div().flex().flex_col().flex_1().min_w_0().min_h_0().gap(px(8.)).child(stats).child(memory(s)).child(models(m, monitor)).child(footer(s)),
     )
 }
 
@@ -419,7 +422,8 @@ fn compact_meters(s: &Snapshot) -> impl IntoElement {
         .child(row("RAM", ram, format!("{:.0}G", gib(s.mem_used))))
 }
 
-fn compact_models(s: &Snapshot) -> impl IntoElement {
+fn compact_models(m: &Monitor, monitor: &Entity<Monitor>) -> impl IntoElement {
+    let s = &m.snap;
     let list = s.models.as_deref().unwrap_or_default();
     let empty = match &s.models {
         None => Some("Ollama に接続できません"),
@@ -434,13 +438,13 @@ fn compact_models(s: &Snapshot) -> impl IntoElement {
         .min_h_0()
         .gap(px(COMPACT_GAP))
         .overflow_y_scroll()
-        .children(list.iter().map(compact_model))
+        .children(list.iter().map(|model| compact_model(model, unload_button(m, monitor, &model.name))))
         .children(empty.map(|text| {
             div().flex().flex_none().h(px(COMPACT_MODEL)).items_center().justify_center().text_color(rgb(pal().gray)).child(text)
         }))
 }
 
-fn compact_model(m: &Model) -> impl IntoElement {
+fn compact_model(m: &Model, unload: gpui::Stateful<gpui::Div>) -> impl IntoElement {
     let color = match m.activity {
         Activity::Busy(_) => pal().green,
         Activity::Idle => pal().yellow,
@@ -492,8 +496,52 @@ fn compact_model(m: &Model) -> impl IntoElement {
                         .child(legend(pal().purple, format!("VRAM {:.1}G", gib(mem.vram))))
                         .child(legend(pal().cyan, format!("RAM {:.1}G{source}", gib(mem.ram)))),
                 )
-                .children(ttl),
+                .child(div().flex().items_center().gap(px(6.)).children(ttl).child(unload)),
         )
+}
+
+/// モデルをメモリから降ろすボタン。頼んでから一覧から消えるまでは「解放中」
+fn unload_button(m: &Monitor, monitor: &Entity<Monitor>, name: &str) -> gpui::Stateful<gpui::Div> {
+    let pending = m.unloading.contains(name);
+    let (monitor, name) = (monitor.clone(), name.to_string());
+    div()
+        .id(SharedString::from(format!("unload-{name}")))
+        .flex_none()
+        .px(px(6.))
+        .rounded(px(5.))
+        .border_1()
+        .border_color(rgb(pal().line))
+        .text_size(px(11.))
+        .text_color(rgb(if pending { pal().gray } else { pal().muted }))
+        .child(if pending { "解放中" } else { "解放" })
+        .when(!pending, |d| {
+            d.cursor_pointer()
+                .hover(|d| d.bg(rgb(pal().track)))
+                .on_click(move |_, _, cx| unload_model(&monitor, name.clone(), cx))
+        })
+}
+
+fn unload_model(monitor: &Entity<Monitor>, name: String, cx: &mut App) {
+    monitor.update(cx, |m, cx| {
+        m.unloading.insert(name.clone());
+        cx.notify();
+    });
+    let monitor = monitor.clone();
+    let task = cx.background_executor().spawn({
+        let name = name.clone();
+        async move { crate::ollama::unload(&name) }
+    });
+    cx.spawn(async move |cx| {
+        if let Err(e) = task.await {
+            eprintln!("unload {name}: {e}");
+            // もう一度押せるように戻す
+            monitor.update(cx, |m, cx| {
+                m.unloading.remove(&name);
+                cx.notify();
+            });
+        }
+    })
+    .detach();
 }
 
 /// 色の四角と、その意味
@@ -695,7 +743,8 @@ fn memory(s: &Snapshot) -> impl IntoElement {
         )
 }
 
-fn models(s: &Snapshot) -> impl IntoElement {
+fn models(m: &Monitor, monitor: &Entity<Monitor>) -> impl IntoElement {
+    let s = &m.snap;
     let list = s.models.as_deref().unwrap_or_default();
     let empty = match &s.models {
         None => Some("Ollama に接続できません"),
@@ -718,12 +767,12 @@ fn models(s: &Snapshot) -> impl IntoElement {
                 .min_h_0()
                 .gap(px(8.))
                 .overflow_y_scroll()
-                .children(list.iter().map(model_card))
+                .children(list.iter().map(|model| model_card(model, unload_button(m, monitor, &model.name))))
                 .children(empty.map(|text| card().flex().justify_center().py(px(24.)).text_color(rgb(pal().gray)).child(text))),
         )
 }
 
-fn model_card(m: &Model) -> impl IntoElement {
+fn model_card(m: &Model, unload: gpui::Stateful<gpui::Div>) -> impl IntoElement {
     let (color, badge) = match m.activity {
         Activity::Busy(Some(rate)) => (pal().green, format!("生成中 {rate:.0} tok/s")),
         Activity::Busy(None) => (pal().green, "処理中".into()),
@@ -783,7 +832,8 @@ fn model_card(m: &Model) -> impl IntoElement {
                         .text_size(px(15.))
                         .font_weight(FontWeight::BOLD)
                         .child(format!("{:.1} GB", gib(mem.vram + mem.ram))),
-                ),
+                )
+                .child(unload),
         )
         .child(bar(&model_parts(m)))
         .child(

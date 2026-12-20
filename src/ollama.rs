@@ -129,8 +129,18 @@ struct NextToken {
     n_decoded: u64,
 }
 
-pub struct Client {
-    pub base: String,
+/// モデルをメモリから降ろす（ファイルは残る）。embedding のモデルもこの呼び方でよい。
+/// 生成中のモデルは、その要求が終わってから降りる
+pub fn unload(model: &str) -> Result<(), String> {
+    let base = base_url(std::env::var("OLLAMA_HOST").ok().as_deref());
+    ureq::post(&format!("{base}/api/generate"))
+        .timeout(Duration::from_secs(30))
+        .send_json(serde_json::json!({ "model": model, "keep_alive": 0 }))
+        .map(|_| ())
+        .map_err(|e| e.to_string())
+}
+
+pub struct Client {    pub base: String,
     agent: ureq::Agent,
     /// モデル名 → そのモデルが使う blob ファイル名
     blobs: HashMap<String, Vec<String>>,
