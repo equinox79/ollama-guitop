@@ -15,6 +15,7 @@ use gpui::{
 use crate::larry;
 use crate::ollama::{Activity, Memory, Model};
 use crate::sampler::Snapshot;
+use crate::update::Release;
 use crate::theme::{Theme, light_now, pal, set_light};
 use crate::settings::Settings;
 use crate::window::{COMPACT_GAP, COMPACT_MODEL, Mode, Placed, anchor, fit, place, wanted_size};
@@ -43,11 +44,25 @@ pub struct Monitor {
     pull_hold: u8,
     /// unload を頼んで、まだ一覧から消えていないモデル
     unloading: HashSet<String>,
+    update: Option<Update>,
+}
+
+/// 見つかった新しい版と、入れ替えの進み具合
+struct Update {
+    release: Release,
+    busy: bool,
+    failed: bool,
 }
 
 impl Monitor {
     pub fn model_count(&self) -> usize {
         self.snap.models.as_ref().map_or(0, Vec::len)
+    }
+
+    pub fn offer(&mut self, release: Release) {
+        if !self.update.as_ref().is_some_and(|u| u.busy) {
+            self.update = Some(Update { release, busy: false, failed: false });
+        }
     }
 
     pub fn push(&mut self, mut snap: Snapshot) {
@@ -228,10 +243,14 @@ impl Popover {
             .child(mode("detail", tr("詳細", "Detail"), Mode::Detail))
             .child(mode("compact", tr("小型", "Mini"), Mode::Compact))
             .child(mode("larry", tr("ラリー", "Larry"), Mode::Larry));
+        let update = update_button(m, &self.monitor);
         let title = if compact {
-            // 小型では、稼働状態を見出しの代わりにする
+            // 小型では、稼働状態を見出しの代わりにする。新しい版があるときは、更新のボタンに替える
             div().flex().items_center().gap(px(8.)).child(dot(if online { pal().green } else { pal().red })).child(
-                div().text_color(rgb(pal().muted)).text_size(px(13.)).child(format!("Ollama {status}")),
+                match update {
+                    Some(button) => div().child(button),
+                    None => div().text_color(rgb(pal().muted)).text_size(px(13.)).child(format!("Ollama {status}")),
+                },
             )
         } else {
             div()
@@ -243,6 +262,7 @@ impl Popover {
                     // ラリーモードは幅が広いので、略さずに書く
                     if current == Mode::Larry { "ollama-watchtower" } else { "OWT" },
                 ))
+                .children(update)
         };
         div()
             .flex()
@@ -310,6 +330,75 @@ impl Popover {
             }
         })
     }
+}
+
+/// 新しい版があるときに見出しに出すボタン。押すとダウンロードして入れ替え、起動し直す
+fn update_button(m: &Monitor, monitor: &Entity<Monitor>) -> Option<gpui::Stateful<gpui::Div>> {
+    let u = m.update.as_ref()?;
+    let label = if u.busy {
+        tr("更新中…", "Updating…").to_string()
+    } else if u.failed {
+        tr("更新に失敗・再試行", "Failed, retry").to_string()
+    } else {
+        trf!("v{} に更新", "Get v{}", u.release.version)
+    };
+    let color = if u.failed { pal().red } else { pal().blue };
+    let monitor = monitor.clone();
+    Some(
+        div()
+            .id("update")
+            .flex_none()
+            .px(px(6.))
+            .rounded(px(6.))
+            .border_1()
+            .border_color(rgb(color))
+            .text_size(px(11.))
+            .text_color(rgb(color))
+            .occlude()
+            .child(label)
+            .when(!u.busy, |d| {
+                d.cursor_pointer()
+                    .hover(|d| d.bg(rgb(pal().track)))
+                    .on_click(move |_, _, cx| install_update(&monitor, cx))
+            }),
+    )
+}
+
+fn install_update(monitor: &Entity<Monitor>, cx: &mut App) {
+    let release = monitor.update(cx, |m, cx| {
+        let u = m.update.as_mut()?;
+        (u.busy, u.failed) = (true, false);
+        cx.notify();
+        Some(u.release.clone())
+    });
+    let Some(release) = release else { return };
+    let monitor = monitor.clone();
+    cx.spawn(async move |cx| {
+        let result = cx.background_executor().spawn(async move { crate::update::install(&release) }).await;
+        cx.update(|cx| {
+            // 同じ引数で起動し直す。前のプロセスの終了を待つように伝える
+            let restarted = result.and_then(|exe| {
+                std::process::Command::new(exe)
+                    .args(std::env::args().skip(1).filter(|a| a != "--after-update"))
+                    .arg("--after-update")
+                    .spawn()
+                    .map_err(|e| e.to_string())
+            });
+            match restarted {
+                Ok(_) => cx.quit(),
+                Err(e) => {
+                    eprintln!("update: {e}");
+                    monitor.update(cx, |m, cx| {
+                        if let Some(u) = m.update.as_mut() {
+                            (u.busy, u.failed) = (false, true);
+                        }
+                        cx.notify();
+                    });
+                }
+            }
+        });
+    })
+    .detach();
 }
 
 fn gpu_sub(s: &Snapshot) -> String {

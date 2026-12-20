@@ -35,6 +35,7 @@ pub fn start() -> (Tray, UnboundedSender<Cmd>, UnboundedReceiver<Cmd>) {
         let cmd = match e.id.0.as_str() {
             // チェックの表示はメニュー側が切り替えるので、登録を合わせるだけ
             "autostart" => return crate::autostart::set(!crate::autostart::enabled()),
+            "update-check" => return crate::settings::Settings::update(|s| s.no_update_check = !s.no_update_check),
             "reset" => Cmd::ResetPosition,
             "quit" => Cmd::Quit,
             _ => Cmd::Toggle,
@@ -68,7 +69,14 @@ fn build() -> Option<TrayIcon> {
     let quit = MenuItem::with_id("quit", crate::i18n::tr("終了", "Quit"), true, None);
     let auto = CheckMenuItem::with_id("autostart", crate::i18n::tr("ログイン時に起動", "Start at login"), true, crate::autostart::enabled(), None);
     let reset = MenuItem::with_id("reset", crate::i18n::tr("位置をリセット", "Reset position"), true, None);
-    menu.append_items(&[&show, &reset, &auto, &quit]).ok()?;
+    let updates = CheckMenuItem::with_id(
+        "update-check",
+        crate::i18n::tr("更新を自動で確認", "Check for updates"),
+        true,
+        !crate::settings::Settings::load().no_update_check,
+        None,
+    );
+    menu.append_items(&[&show, &reset, &auto, &updates, &quit]).ok()?;
     let mut b = TrayIconBuilder::new()
         .with_menu(Box::new(menu))
         .with_menu_on_left_click(false)

@@ -17,6 +17,7 @@ mod settings;
 mod theme;
 mod tray;
 mod ui;
+mod update;
 mod window;
 
 use std::time::{Duration, Instant};
@@ -149,9 +150,47 @@ fn initial_bounds(cx: &App) -> (Bounds<gpui::Pixels>, Option<gpui::DisplayId>) {
     };
     (Bounds::new(gpui::point(x, y), want), Some(display.id()))
 }
-fn main() {
-    let hidden = std::env::args().any(|a| a == "--hidden");
-    let Ok(instance) = std::net::TcpListener::bind(("127.0.0.1", INSTANCE_PORT)) else {
+fn bind_instance(retries: u32) -> std::io::Result<std::net::TcpListener> {
+    let mut result = std::net::TcpListener::bind(("127.0.0.1", INSTANCE_PORT));
+    for _ in 0..retries {
+        if result.is_ok() {
+            break;
+        }
+        std::thread::sleep(Duration::from_millis(200));
+        result = std::net::TcpListener::bind(("127.0.0.1", INSTANCE_PORT));
+    }
+    result
+}
+
+/// 起動時と 1 日 1 回、新しい版を確かめる。トレイで切ってある間は接続しない
+fn check_for_updates() -> futures::channel::mpsc::UnboundedReceiver<update::Release> {
+    let (tx, rx) = futures::channel::mpsc::unbounded();
+    std::thread::spawn(move || {
+        let mut last: Option<Instant> = None;
+        loop {
+            let due = last.is_none_or(|t| t.elapsed() >= Duration::from_secs(24 * 3600));
+            if due && !settings::Settings::load().no_update_check {
+                last = Some(Instant::now());
+                match update::check() {
+                    Ok(Some(release)) => {
+                        if tx.unbounded_send(release).is_err() {
+                            return;
+                        }
+                    }
+                    Ok(None) => {}
+                    Err(e) => eprintln!("update check: {e}"),
+                }
+            }
+            std::thread::sleep(Duration::from_secs(60));
+        }
+    });
+    rx
+}
+
+fn main() {    let hidden = std::env::args().any(|a| a == "--hidden");
+    // 更新で起動し直した直後は、前のプロセスが終わるのを待つ
+    let after_update = std::env::args().any(|a| a == "--after-update");
+    let Ok(instance) = bind_instance(if after_update { 50 } else { 0 }) else {
         // すでに常駐している。接続するだけで、そちらが画面を出す
         if !hidden {
             window::allow_foreground();
@@ -160,6 +199,7 @@ fn main() {
         return;
     };
     let pinned = std::env::args().any(|a| a == "--pinned");
+    update::remove_old();
 
     application().with_quit_mode(QuitMode::Explicit).run(move |cx: &mut App| {
         // macOS: Dock に出さず、メニューバーにだけ常駐する
@@ -208,6 +248,18 @@ fn main() {
                 tray.set_tooltip(&tip);
                 monitor.update(cx, |m, cx| {
                     m.push(snap);
+                    cx.notify();
+                });
+            }
+        })
+        .detach();
+
+        let mut releases = check_for_updates();
+        let found = cx.global::<Shell>().monitor.clone();
+        cx.spawn(async move |cx| {
+            while let Some(release) = releases.next().await {
+                found.update(cx, |m, cx| {
+                    m.offer(release);
                     cx.notify();
                 });
             }

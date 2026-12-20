@@ -16,6 +16,8 @@ pub struct Settings {
     pub theme: Theme,
     /// ラリーモード。true のときは compact より優先する
     pub larry: bool,
+    /// 新しい版の自動確認を止める
+    pub no_update_check: bool,
 }
 
 impl Settings {
