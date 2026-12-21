@@ -16,8 +16,9 @@ const MAX_SIZE: u64 = 200 << 20;
 const BINARY: &str = if cfg!(windows) { "ollama-watchtower.exe" } else { "ollama-watchtower" };
 /// 実行ファイルの隣にあれば、一緒に新しくする
 const NOTICES: [&str; 2] = ["LICENSE", "THIRD-PARTY-LICENSES.txt"];
-/// macOS 向けの tar.gz に入っている .app の名前
+/// macOS 向けの tar.gz に入っている .app の名前と、その中の実行ファイル
 const BUNDLE: &str = "ollama-watchtower.app";
+const BUNDLE_BINARY: &str = "Contents/MacOS/ollama-watchtower";
 
 #[derive(Clone, Debug)]
 pub struct Release {
@@ -165,7 +166,7 @@ fn unpack_bundle(data: &[u8], file: &str, dest: &Path) -> Result<(), String> {
         entry.unpack(&target).map_err(err)?;
         found = true;
     }
-    if found && dest.join("Contents/MacOS").join(BINARY).is_file() {
+    if found && dest.join(BUNDLE_BINARY).is_file() {
         Ok(())
     } else {
         Err(format!("{BUNDLE} is not in {file}"))
