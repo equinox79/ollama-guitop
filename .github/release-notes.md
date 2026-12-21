@@ -1,21 +1,21 @@
 Ollama のモデルと CPU / GPU / VRAM / メモリを見る常駐モニターです。詳細・小型・ラリーの 3 つの画面があります。
 
-## 0.1.3 の変更
+## 0.1.4 の変更
 
-- 画面を英語でも表示できるようになりました。日本語の OS では日本語、それ以外では英語になります (`--lang=ja` / `--lang=en` で指定できます)。
-- アプリ内の更新を加えました。新しい版があると見出しにボタンが出ます。起動時と 1 日 1 回 GitHub に確認します (トレイのメニューで止められます)。
-- ラリーモードの見出しを、アプリ名の表示にしました。
+- macOS 版を `.app` にして、dmg で配るようにしました。dmg を開き、`ollama-watchtower.app` を「アプリケーション」フォルダーにドラッグしてから開いてください。
+- macOS で常駐中にアプリをもう一度開くと、窓が出るようにしました。
+- macOS のアプリ内の更新は、`.app` を丸ごと入れ替えるようにしました。
 
-v0.1.2 までの版には更新の機能がないので、この版は手でダウンロードしてください。
+v0.1.3 の macOS 版 (実行ファイルだけのもの) もアプリ内でこの版に更新できますが、`.app` にはなりません。`.app` にするには dmg から入れ直してください。
 
-**English:** The interface is now available in English, and the app can update itself from GitHub releases starting with this version.
+**English:** The macOS build now ships as an app in a dmg. Open the dmg and drag `ollama-watchtower.app` to Applications. In-app updates on macOS replace the whole app.
 
 ## ダウンロード
 
 | OS | ファイル | 動作確認 |
 |---|---|---|
 | Windows (x64) | `...-windows-x64.zip` | Windows 11 + NVIDIA の GPU で確認 |
-| macOS (Apple Silicon) | `...-macos-arm64.dmg` | ビルドとテストのみ。実機では未確認 |
+| macOS (Apple Silicon) | `...-macos-arm64.dmg` | Apple Silicon の実機で起動を確認。初回に開く手順は未確認 |
 | Linux (x64) | `...-linux-x64.tar.gz` | ビルドとテストのみ。実機では未確認 |
 
 展開して起動してください (macOS は dmg を開き、`ollama-watchtower.app` を「アプリケーション」フォルダーにドラッグしてから開きます)。起動中の Ollama が必要です。macOS の `...-macos-arm64.tar.gz` はアプリ内の更新に使うファイルです。
