@@ -1,5 +1,6 @@
 //! GitHub のリリースを使った更新。新しい版を確かめ、ダウンロードして SHA256SUMS.txt と照合し、
-//! 実行ファイルを入れ替える。署名はしていないので、照合で分かるのは壊れていないことまで
+//! 実行ファイルを入れ替える。署名はしていないので、照合で分かるのは壊れていないことまで。
+//! macOS で .app から動いているときは、.app を丸ごと入れ替える
 
 use std::io::{Cursor, Read};
 use std::path::{Path, PathBuf};
@@ -15,6 +16,9 @@ const MAX_SIZE: u64 = 200 << 20;
 const BINARY: &str = if cfg!(windows) { "ollama-watchtower.exe" } else { "ollama-watchtower" };
 /// 実行ファイルの隣にあれば、一緒に新しくする
 const NOTICES: [&str; 2] = ["LICENSE", "THIRD-PARTY-LICENSES.txt"];
+/// macOS 向けの tar.gz に入っている .app の名前と、その中の実行ファイル
+const BUNDLE: &str = "ollama-watchtower.app";
+const BUNDLE_BINARY: &str = "Contents/MacOS/ollama-watchtower";
 
 #[derive(Clone, Debug)]
 pub struct Release {
@@ -127,6 +131,66 @@ fn replace(exe: &Path, binary: &[u8]) -> std::io::Result<()> {
     })
 }
 
+/// 実行ファイルが X.app/Contents/MacOS/ の中にあれば、X.app の場所
+fn bundle_of(exe: &Path) -> Option<PathBuf> {
+    let macos = exe.parent()?;
+    let contents = macos.parent()?;
+    let bundle = contents.parent()?;
+    let is_app = bundle.extension().is_some_and(|e| e == "app");
+    (macos.file_name()? == "MacOS" && contents.file_name()? == "Contents" && is_app).then(|| bundle.to_path_buf())
+}
+
+/// 前の更新で退避した .app の置き場所。隠しフォルダーにして、次に起動したときに消す
+fn old_bundle(bundle: &Path) -> PathBuf {
+    let name = bundle.file_name().unwrap_or_default().to_string_lossy();
+    bundle.with_file_name(format!(".{name}.old"))
+}
+
+/// tar.gz の中の ollama-watchtower.app/ 以下を、dest に .app として取り出す
+fn unpack_bundle(data: &[u8], file: &str, dest: &Path) -> Result<(), String> {
+    let err = |e: std::io::Error| e.to_string();
+    let mut tar = tar::Archive::new(flate2::read::GzDecoder::new(data));
+    let mut found = false;
+    for entry in tar.entries().map_err(err)? {
+        let mut entry = entry.map_err(err)?;
+        let path = entry.path().map_err(err)?.into_owned();
+        let Ok(inner) = path.strip_prefix(BUNDLE) else { continue };
+        // ../ や絶対パスで .app の外に書き出さない
+        if !inner.components().all(|c| matches!(c, std::path::Component::Normal(_))) {
+            return Err(format!("unexpected path in {file}: {}", path.display()));
+        }
+        let target = dest.join(inner);
+        if let Some(parent) = target.parent() {
+            std::fs::create_dir_all(parent).map_err(err)?;
+        }
+        entry.unpack(&target).map_err(err)?;
+        found = true;
+    }
+    if found && dest.join(BUNDLE_BINARY).is_file() {
+        Ok(())
+    } else {
+        Err(format!("{BUNDLE} is not in {file}"))
+    }
+}
+
+/// 新しい .app を隣に取り出してから、名前を入れ替える。失敗したら元に戻す
+fn replace_bundle(bundle: &Path, data: &[u8], file: &str) -> Result<(), String> {
+    let err = |e: std::io::Error| e.to_string();
+    let name = bundle.file_name().unwrap_or_default().to_string_lossy();
+    let new = bundle.with_file_name(format!(".{name}.new"));
+    let old = old_bundle(bundle);
+    let _ = std::fs::remove_dir_all(&new);
+    unpack_bundle(data, file, &new).inspect_err(|_| {
+        let _ = std::fs::remove_dir_all(&new);
+    })?;
+    let _ = std::fs::remove_dir_all(&old);
+    std::fs::rename(bundle, &old).map_err(err)?;
+    std::fs::rename(&new, bundle).map_err(|e| {
+        let _ = std::fs::rename(&old, bundle);
+        e.to_string()
+    })
+}
+
 /// ダウンロードして照合し、実行ファイルを入れ替える。返すのは入れ替えた実行ファイルの場所
 pub fn install(release: &Release) -> Result<PathBuf, String> {
     // 名前を変えた後は current_exe の答えが変わる OS があるので、先に調べる
@@ -134,6 +198,10 @@ pub fn install(release: &Release) -> Result<PathBuf, String> {
     let archive = download(&release.url)?;
     let sums = String::from_utf8(download(&release.sums_url)?).map_err(|e| e.to_string())?;
     verify(&archive, &sums, &release.file)?;
+    if cfg!(target_os = "macos") && let Some(bundle) = bundle_of(&exe) {
+        replace_bundle(&bundle, &archive, &release.file)?;
+        return Ok(exe);
+    }
     let binary = extract(&archive, &release.file, BINARY)?;
     replace(&exe, &binary).map_err(|e| e.to_string())?;
     for name in NOTICES {
@@ -145,10 +213,13 @@ pub fn install(release: &Release) -> Result<PathBuf, String> {
     Ok(exe)
 }
 
-/// 前の更新で名前を変えた、古い実行ファイルを消す
+/// 前の更新で名前を変えた、古い実行ファイル (macOS では .app) を消す
 pub fn remove_old() {
     if let Ok(exe) = std::env::current_exe() {
         let _ = std::fs::remove_file(exe.with_extension("old"));
+        if let Some(bundle) = bundle_of(&exe) {
+            let _ = std::fs::remove_dir_all(old_bundle(&bundle));
+        }
     }
 }
 
@@ -203,6 +274,51 @@ mod tests {
         let tgz = tar.into_inner().unwrap().finish().unwrap();
         assert_eq!(extract(&tgz, "x.tar.gz", "app").unwrap(), b"tarred");
         assert!(extract(&tgz, "x.tar.gz", "other").is_err());
+    }
+
+    fn tgz(files: &[(&str, &[u8])]) -> Vec<u8> {
+        let mut tar = tar::Builder::new(flate2::write::GzEncoder::new(Vec::new(), Default::default()));
+        for (name, data) in files {
+            let mut header = tar::Header::new_gnu();
+            header.set_size(data.len() as u64);
+            header.set_mode(0o755);
+            header.set_cksum();
+            tar.append_data(&mut header, name, *data).unwrap();
+        }
+        tar.into_inner().unwrap().finish().unwrap()
+    }
+
+    #[test]
+    fn finds_the_app_bundle() {
+        let exe = Path::new("/Applications/ollama-watchtower.app/Contents/MacOS/ollama-watchtower");
+        assert_eq!(bundle_of(exe).unwrap(), Path::new("/Applications/ollama-watchtower.app"));
+        assert!(bundle_of(Path::new("/usr/local/bin/ollama-watchtower")).is_none());
+        assert!(bundle_of(Path::new("/tmp/x/Contents/MacOS/ollama-watchtower")).is_none());
+    }
+
+    #[test]
+    fn swaps_the_whole_app_bundle() {
+        let dir = std::env::temp_dir().join(format!("owt-bundle-test-{}", std::process::id()));
+        let bundle = dir.join("ollama-watchtower.app");
+        std::fs::create_dir_all(bundle.join("Contents/MacOS")).unwrap();
+        std::fs::write(bundle.join("Contents/MacOS/ollama-watchtower"), b"old").unwrap();
+        std::fs::write(bundle.join("Contents/stale"), b"x").unwrap();
+
+        let data = tgz(&[
+            ("ollama-watchtower", b"loose"),
+            ("ollama-watchtower.app/Contents/Info.plist", b"plist"),
+            ("ollama-watchtower.app/Contents/MacOS/ollama-watchtower", b"new"),
+        ]);
+        replace_bundle(&bundle, &data, "x.tar.gz").unwrap();
+        assert_eq!(std::fs::read(bundle.join("Contents/MacOS/ollama-watchtower")).unwrap(), b"new");
+        assert_eq!(std::fs::read(bundle.join("Contents/Info.plist")).unwrap(), b"plist");
+        assert!(!bundle.join("Contents/stale").exists());
+        assert!(old_bundle(&bundle).join("Contents/stale").exists());
+
+        // .app の入っていないアーカイブでは、今の .app に手を付けない
+        assert!(replace_bundle(&bundle, &tgz(&[("ollama-watchtower", b"loose")]), "x.tar.gz").is_err());
+        assert_eq!(std::fs::read(bundle.join("Contents/MacOS/ollama-watchtower")).unwrap(), b"new");
+        std::fs::remove_dir_all(&dir).unwrap();
     }
 
     #[test]

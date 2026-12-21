@@ -201,7 +201,14 @@ fn main() {    let hidden = std::env::args().any(|a| a == "--hidden");
     let pinned = std::env::args().any(|a| a == "--pinned");
     update::remove_old();
 
-    application().with_quit_mode(QuitMode::Explicit).run(move |cx: &mut App| {
+    let app = application().with_quit_mode(QuitMode::Explicit);
+    // macOS: 常駐中に Finder や Spotlight からアプリをもう一度開くと、新しいプロセスは起動せずにここが呼ばれる
+    app.on_reopen(|cx| {
+        if cx.has_global::<Shell>() {
+            show(cx);
+        }
+    });
+    app.run(move |cx: &mut App| {
         // macOS: Dock に出さず、メニューバーにだけ常駐する
         #[cfg(target_os = "macos")]
         cx.set_activation_policy(gpui::ActivationPolicy::Accessory);
