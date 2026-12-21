@@ -27,13 +27,15 @@
 
 ## Install and run
 
-Download the file for your OS from the [latest release](https://github.com/equinox79/ollama-watchtower/releases/latest), extract it and run the executable.
+Download the file for your OS from the [latest release](https://github.com/equinox79/ollama-watchtower/releases/latest), extract it and run the executable (on macOS, open the dmg instead).
 
 | OS | File | Executable |
 |---|---|---|
 | Windows | `ollama-watchtower-<version>-windows-x64.zip` | `ollama-watchtower.exe` |
-| macOS | `ollama-watchtower-<version>-macos-arm64.tar.gz` | `ollama-watchtower` |
+| macOS | `ollama-watchtower-<version>-macos-arm64.dmg` | `ollama-watchtower.app` (open the dmg and drag it to Applications first) |
 | Linux | `ollama-watchtower-<version>-linux-x64.tar.gz` | `ollama-watchtower` |
+
+The macOS `ollama-watchtower-<version>-macos-arm64.tar.gz` is for in-app updates. Use the dmg to install by hand.
 
 A window opens in a corner of the screen and the app stays in the tray (the menu bar on macOS). On Windows the icon may be hidden under `^` on the taskbar.
 
@@ -50,17 +52,19 @@ The app is neither signed nor notarized, so macOS blocks it the first time. Do n
 1. Click "Done".
 2. Open System Settings, then Privacy & Security, and click "Open Anyway" near the bottom.
 
-Or, in Terminal, run these in the extracted folder. The first removes the mark macOS puts on downloaded files.
+"Open" from the right-click menu no longer works (macOS 15 and later).
+
+Or drag `ollama-watchtower.app` to Applications and run these in Terminal. The first removes the mark macOS puts on downloaded files.
 
 ```bash
-xattr -d com.apple.quarantine ./ollama-watchtower
+xattr -dr com.apple.quarantine /Applications/ollama-watchtower.app
 ```
 
 ```bash
-./ollama-watchtower
+open /Applications/ollama-watchtower.app
 ```
 
-Neither method has been tested on a real Mac.
+The `.app` itself was tested on an Apple Silicon Mac. These two ways of opening it were not.
 
 `SHA256SUMS.txt` in the same release lets you check that your file matches the published one.
 
@@ -75,7 +79,7 @@ Neither method has been tested on a real Mac.
 - **Start at login:** toggle it in the tray menu. It records where the executable is now, so toggle it again if you move the file.
 - **Window position:** drag the header. "Reset position" in the tray menu puts it back. On Linux Wayland, apps cannot set window positions.
 
-- **Updates:** when a newer version exists, a "Get v<version>" button appears in the header. It downloads the file, checks it against `SHA256SUMS.txt`, replaces the executable and restarts. It fails if the folder is not writable. The check catches damaged downloads, not tampering with the release: the app is unsigned. (Since v0.1.3. Not tested on real macOS or Linux; Intel Macs are not covered.)
+- **Updates:** when a newer version exists, a "Get v<version>" button appears in the header. It downloads the file, checks it against `SHA256SUMS.txt`, replaces the executable (the whole `.app` on macOS) and restarts. It fails if the folder is not writable. The check catches damaged downloads, not tampering with the release: the app is unsigned. (Since v0.1.3. Not tested on real macOS or Linux; Intel Macs are not covered.)
 
 ### Language
 

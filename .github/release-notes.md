@@ -15,10 +15,10 @@ v0.1.2 までの版には更新の機能がないので、この版は手でダ�
 | OS | ファイル | 動作確認 |
 |---|---|---|
 | Windows (x64) | `...-windows-x64.zip` | Windows 11 + NVIDIA の GPU で確認 |
-| macOS (Apple Silicon) | `...-macos-arm64.zip` | ビルドとテストのみ。実機では未確認 |
+| macOS (Apple Silicon) | `...-macos-arm64.dmg` | ビルドとテストのみ。実機では未確認 |
 | Linux (x64) | `...-linux-x64.tar.gz` | ビルドとテストのみ。実機では未確認 |
 
-展開して起動してください (macOS は `ollama-watchtower.app`)。起動中の Ollama が必要です。
+展開して起動してください (macOS は dmg を開き、`ollama-watchtower.app` を「アプリケーション」フォルダーにドラッグしてから開きます)。起動中の Ollama が必要です。macOS の `...-macos-arm64.tar.gz` はアプリ内の更新に使うファイルです。
 
 - 署名はしていません。Windows で「Windows によって PC が保護されました」と出たら、「詳細情報」→「実行」で起動できます。macOS で「開いていません」と出たら、「システム設定」→「プライバシーとセキュリティ」の「このまま開く」で起動できます。
 - Linux では GTK 3、libayatana-appindicator3、libxdo などの実行時ライブラリが必要です。

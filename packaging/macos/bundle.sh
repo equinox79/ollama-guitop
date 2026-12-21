@@ -18,6 +18,10 @@ mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
 cp "$exe" "$app/Contents/MacOS/ollama-watchtower"
 sed "s/@VERSION@/$version/g" "$root/packaging/macos/Info.plist" > "$app/Contents/Info.plist"
 printf 'APPL????' > "$app/Contents/PkgInfo"
+# ライセンスの文書は .app の中に入れる (THIRD-PARTY-LICENSES.txt は CI で作ったときだけある)
+for f in LICENSE THIRD-PARTY-LICENSES.txt; do
+    if [[ -f "$root/$f" ]]; then cp "$root/$f" "$app/Contents/Resources/"; fi
+done
 
 # アイコン: icon-mac.png (1024 px) から .icns を作る
 iconset="$(mktemp -d)/AppIcon.iconset"

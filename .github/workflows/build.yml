@@ -44,16 +44,20 @@ jobs:
       - name: Test
         run: cargo test --release --locked
 
-      # アーティファクトを通すと実行権限や署名が崩れるので、.app は tar に固めて渡す
+      - name: Collect third-party licenses
+        shell: pwsh
+        run: ./.github/third-party-licenses.ps1
+
+      # 配る dmg と、アプリ内の更新に使う .app の tar を作る。
+      # アーティファクトを通すと実行権限や署名が崩れるので、.app は tar に固めて渡す。
+      # macOS の tar が拡張属性を ._ のファイルにして混ぜないようにする
       - name: Bundle macOS app
         if: runner.os == 'macOS'
         run: |
           packaging/macos/bundle.sh
-          tar -cf target/release/ollama-watchtower-app.tar -C target/release ollama-watchtower.app
-
-      - name: Collect third-party licenses
-        shell: pwsh
-        run: ./.github/third-party-licenses.ps1
+          packaging/macos/dmg.sh
+          COPYFILE_DISABLE=1 tar --no-xattrs --no-mac-metadata -cf target/release/ollama-watchtower-app.tar -C target/release ollama-watchtower.app
+          tar -tvf target/release/ollama-watchtower-app.tar
 
       - uses: actions/upload-artifact@v4
         with:
@@ -62,6 +66,7 @@ jobs:
             target/release/ollama-watchtower
             target/release/ollama-watchtower.exe
             target/release/ollama-watchtower-app.tar
+            target/release/ollama-watchtower.dmg
             THIRD-PARTY-LICENSES.txt
           if-no-files-found: error
 
@@ -92,10 +97,14 @@ jobs:
             cp LICENSE "$dir/"
           done
           (cd artifacts/ollama-watchtower-Windows && zip "../../dist/$name-windows-x64.zip" ollama-watchtower.exe LICENSE THIRD-PARTY-LICENSES.txt)
-          # macOS は .app を配る。tar から戻すと実行権限と署名がそのまま残る
+          # macOS: ダウンロードして入れる人には dmg を配る。
+          # tar.gz はアプリ内の更新用。.app を丸ごと入れ、v0.1.3 までの版が探す実行ファイルも一番上に置く。
+          # tar から戻すと実行権限と署名がそのまま残る
           mac=artifacts/ollama-watchtower-macOS
+          cp "$mac/ollama-watchtower.dmg" "dist/$name-macos-arm64.dmg"
           tar -xf "$mac/ollama-watchtower-app.tar" -C "$mac"
-          (cd "$mac" && zip -r -y "../../dist/$name-macos-arm64.zip" ollama-watchtower.app LICENSE THIRD-PARTY-LICENSES.txt)
+          chmod +x "$mac/ollama-watchtower"
+          tar -czf "dist/$name-macos-arm64.tar.gz" -C "$mac" ollama-watchtower.app ollama-watchtower LICENSE THIRD-PARTY-LICENSES.txt
           # アーティファクトを通すと実行権限が落ちるので、付け直してから固める
           chmod +x artifacts/ollama-watchtower-Linux/ollama-watchtower
           tar -czf "dist/$name-linux-x64.tar.gz" -C artifacts/ollama-watchtower-Linux ollama-watchtower LICENSE THIRD-PARTY-LICENSES.txt

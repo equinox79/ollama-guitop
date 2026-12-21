@@ -214,11 +214,11 @@
       <h2>あなたのマシンにラリーを派遣しましょう</h2>
       <p><a class="button" data-download href="https://github.com/equinox79/ollama-watchtower/releases/latest">Windows 版をダウンロード (無料)</a></p>
       <p class="note"><a href="https://github.com/equinox79/ollama-watchtower/releases/latest">ほかの OS のファイルを選ぶ</a></p>
-      <p>先に <a href="https://ollama.com/download">Ollama</a> を入れて、起動しておいてください。次に、OS に合ったファイルを展開して起動します (macOS は <code>ollama-watchtower.app</code> を「アプリケーション」フォルダーに移してから開きます)。</p>
+      <p>先に <a href="https://ollama.com/download">Ollama</a> を入れて、起動しておいてください。次に、OS に合ったファイルを展開して起動します (macOS は dmg を開き、<code>ollama-watchtower.app</code> を「アプリケーション」フォルダーにドラッグしてから開きます)。</p>
       <table style="margin-bottom:16px;">
         <tr><th>OS</th><th>ファイル名の末尾</th><th>GPU の表示</th><th>動作確認</th></tr>
         <tr><td>Windows (x64)</td><td><code>windows-x64.zip</code></td><td>NVIDIA のみ</td><td>Windows 11 + NVIDIA で確認しました</td></tr>
-        <tr><td>macOS (Apple Silicon)</td><td><code>macos-arm64.zip</code></td><td>内蔵 GPU</td><td>ビルドとテストのみです</td></tr>
+        <tr><td>macOS (Apple Silicon)</td><td><code>macos-arm64.dmg</code></td><td>内蔵 GPU</td><td>ビルドとテストのみです</td></tr>
         <tr><td>Linux (x64)</td><td><code>linux-x64.tar.gz</code></td><td>NVIDIA、AMD</td><td>ビルドとテストのみです</td></tr>
       </table>
       <p>Windows の AMD や Intel の GPU では、GPU の使用率、温度、VRAM の合計は表示されません。CPU、システムメモリ、ロード中のモデルは表示します。</p>
@@ -229,7 +229,7 @@
         <li>「完了」を押します。</li>
         <li>「システム設定」→「プライバシーとセキュリティ」を開き、下の方にある「このまま開く」を押します。</li>
       </ol>
-      <p>ターミナルを使う場合は、<code>ollama-watchtower.app</code> を「アプリケーション」フォルダーに移してから、次を実行します (実機では確認していません)。</p>
+      <p>ターミナルを使う場合は、<code>ollama-watchtower.app</code> を「アプリケーション」フォルダーにドラッグしてから、次を実行します (実機では確認していません)。</p>
       <pre><code>xattr -dr com.apple.quarantine /Applications/ollama-watchtower.app
 open /Applications/ollama-watchtower.app</code></pre>
       <p>同じリリースの <code>SHA256SUMS.txt</code> で、ファイルが同じことを確かめられます。</p>
@@ -256,8 +256,9 @@ open /Applications/ollama-watchtower.app</code></pre>
     : 'windows';
   const builds = {
     windows: { file: /windows-x64\.zip$/, label: 'Windows 版をダウンロード (無料)' },
-    // ブラウザーからは Intel の Mac と区別できないので、ボタンに書いておく
-    macos: { file: /macos-arm64\.(zip|tar\.gz)$/, label: 'macOS 版をダウンロード (Apple Silicon、無料)', others: 'Windows と Linux の版' },
+    // ブラウザーからは Intel の Mac と区別できないので、ボタンに書いておく。
+    // 配るのは dmg。dmg のない v0.1.3 までのリリースでは tar.gz にする
+    macos: { file: [/macos-arm64\.dmg$/, /macos-arm64\.tar\.gz$/], label: 'macOS 版をダウンロード (Apple Silicon、無料)', others: 'Windows と Linux の版' },
     linux: { file: /linux-x64\.tar\.gz$/, label: 'Linux 版をダウンロード (x64、無料)', others: 'Windows と macOS の版' },
   };
   const build = builds[os];
@@ -272,7 +273,7 @@ open /Applications/ollama-watchtower.app</code></pre>
   fetch('https://api.github.com/repos/equinox79/ollama-watchtower/releases/latest')
     .then(r => r.ok ? r.json() : Promise.reject(r.status))
     .then(release => {
-      const asset = release.assets.find(a => build.file.test(a.name));
+      const asset = [].concat(build.file).map(f => release.assets.find(a => f.test(a.name))).find(Boolean);
       if (asset) buttons.forEach(a => a.href = asset.browser_download_url);
     })
     .catch(() => {});
