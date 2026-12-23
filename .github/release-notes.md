@@ -1,14 +1,12 @@
 Ollama のモデルと CPU / GPU / VRAM / メモリを見る常駐モニターです。詳細・小型・ラリーの 3 つの画面があります。
 
-## 0.1.4 の変更
+## 0.1.5 の変更
 
-- macOS 版を `.app` にして、dmg で配るようにしました。dmg を開き、`ollama-watchtower.app` を「アプリケーション」フォルダーにドラッグしてから開いてください。
-- macOS で常駐中にアプリをもう一度開くと、窓が出るようにしました。
-- macOS のアプリ内の更新は、`.app` を丸ごと入れ替えるようにしました。
+- モデルを読み込んでいる間、モデル名と経過時間を「読み込み中」のカードに表示するようにしました。大きいモデルは、読み込みが終わるまで Ollama のモデル一覧に出てきません。
+- 読み込み中に Ollama の応答が遅くなっても、「接続できません」にしないようにしました。
+- 「固定」の状態を覚えて、次の起動でも固定で開くようにしました。
 
-v0.1.3 の macOS 版 (実行ファイルだけのもの) もアプリ内でこの版に更新できますが、`.app` にはなりません。`.app` にするには dmg から入れ直してください。
-
-**English:** The macOS build now ships as an app in a dmg. Open the dmg and drag `ollama-watchtower.app` to Applications. In-app updates on macOS replace the whole app.
+**English:** A "Loading" card now shows the model name and elapsed time while a model is being loaded, and the pin state is remembered across launches.
 
 ## ダウンロード
 
