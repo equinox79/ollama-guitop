@@ -7,7 +7,7 @@ use sysinfo::{Components, ProcessRefreshKind, ProcessesToUpdate, System, UpdateK
 
 use crate::gpu::{Gpu, GpuStat};
 use crate::gpu_procs::GpuProcs;
-use crate::ollama::{Client, Model, Runner};
+use crate::ollama::{Client, Loading, Model, Runner};
 
 pub const INTERVAL: Duration = Duration::from_secs(1);
 
@@ -25,7 +25,7 @@ pub struct Snapshot {
     /// None はサーバーに接続できない
     pub models: Option<Vec<Model>>,
     /// 実行プロセスがモデルを読み込んでいる最中
-    pub loading: bool,
+    pub loading: Option<Loading>,
     /// モデルを取得（pull）している最中。同じマシンのときだけ分かる
     pub pulling: bool,
 }
@@ -70,6 +70,7 @@ pub fn start() -> UnboundedReceiver<Snapshot> {
                     let args: Vec<String> = p.cmd().iter().map(|a| a.to_string_lossy().into_owned()).collect();
                     runners.extend(Runner::from_args(&args).map(|r| Runner {
                         ram: p.memory(),
+                        secs: p.run_time(),
                         vram: gpu_memory.as_ref().map(|m| m.get(&pid.as_u32()).copied().unwrap_or(0)),
                         ..r
                     }));

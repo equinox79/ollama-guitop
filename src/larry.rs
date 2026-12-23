@@ -50,7 +50,7 @@ pub fn choose(s: &Snapshot, unloaded: bool) -> (Pose, String) {
     if ram >= RAM_FULL {
         return (Pose::Memory, trf!("メモリが残りわずか ({:.0}%)", "Memory almost full ({:.0}%)", ram * 100.));
     }
-    if s.loading {
+    if s.loading.is_some() {
         return (Pose::Loading, tr("モデルを読み込み中", "Loading a model").into());
     }
     if let Some(rate) = models.iter().find_map(|m| match m.activity {
@@ -133,7 +133,7 @@ mod tests {
         let mut s = snap(vec![model(Activity::Busy(Some(80.)))]);
         s.pulling = true;
         assert_eq!(pose(&s, true), Pose::Generating);
-        s.loading = true;
+        s.loading = Some(crate::ollama::Loading { name: None, secs: 0 });
         assert_eq!(pose(&s, true), Pose::Loading);
         s.mem_used = 95;
         assert_eq!(pose(&s, true), Pose::Memory);

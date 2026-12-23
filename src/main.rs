@@ -215,8 +215,9 @@ fn main() {    let hidden = std::env::args().any(|a| a == "--hidden");
 
         let monitor = cx.new(|_| {
             let mut m = ui::Monitor::default();
-            m.pinned = pinned;
             let saved = settings::Settings::load();
+            // `--pinned` を付けたときは、保存した状態にかかわらず固定する
+            m.pinned = pinned || saved.pinned;
             m.mode = match (saved.larry, saved.compact) {
                 (true, _) => window::Mode::Larry,
                 (false, true) => window::Mode::Compact,

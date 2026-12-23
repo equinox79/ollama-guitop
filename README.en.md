@@ -70,8 +70,9 @@ The `.app` itself was tested on an Apple Silicon Mac. These two ways of opening 
 
 ## Usage
 
-- **Open and close:** click the tray icon, or choose "Show / Hide" from its menu (on Linux, clicks often do not work, so use the menu). The window closes when you switch to another one; "Pin" keeps it open.
+- **Open and close:** click the tray icon, or choose "Show / Hide" from its menu (on Linux, clicks often do not work, so use the menu). The window closes when you switch to another one; "Pin" keeps it open, and is remembered.
 - **Quit:** "Quit" in the tray menu.
+- **Loading:** while a model is being loaded into memory, its name and the elapsed time are shown. There is no percentage, as none is available (Ollama on the same PC only).
 - **Unload a model:** "Unload" removes a model from memory. The downloaded files stay. A model that is generating is unloaded after it finishes. This also affects models other apps are using.
 - **Modes:** "Detail", "Mini" and "Larry" (in Mini mode, Larry is the picture button).
 - **Bar colors:** purple is VRAM, cyan is RAM (Ollama's share in the system memory bar), gray is everything else. "Total" on a model is VRAM plus RAM.
@@ -116,7 +117,7 @@ Larry shows the current state as a picture. When several apply, the upper row wi
 
 The server is taken from `OLLAMA_HOST` (default `127.0.0.1:11434`). Even if you point it at another machine, **CPU, GPU and system memory are those of the PC running this app**.
 
-The last mode, theme and window position are saved in `settings.json`.
+The last mode, theme, pin and window position are saved in `settings.json`.
 
 | OS | Location |
 |---|---|

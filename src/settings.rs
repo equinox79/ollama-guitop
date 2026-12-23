@@ -18,6 +18,8 @@ pub struct Settings {
     pub larry: bool,
     /// 新しい版の自動確認を止める
     pub no_update_check: bool,
+    /// 固定して開く
+    pub pinned: bool,
 }
 
 impl Settings {

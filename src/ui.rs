@@ -13,7 +13,7 @@ use gpui::{
 };
 
 use crate::larry;
-use crate::ollama::{Activity, Memory, Model};
+use crate::ollama::{Activity, Loading, Memory, Model};
 use crate::sampler::Snapshot;
 use crate::update::Release;
 use crate::theme::{Theme, light_now, pal, set_light};
@@ -55,8 +55,9 @@ struct Update {
 }
 
 impl Monitor {
+    /// 一覧に並ぶカードの数。読み込み中のモデルも 1 枚に数える
     pub fn model_count(&self) -> usize {
-        self.snap.models.as_ref().map_or(0, Vec::len)
+        self.snap.models.as_ref().map_or(0, Vec::len) + usize::from(self.snap.loading.is_some())
     }
 
     pub fn offer(&mut self, release: Release) {
@@ -294,6 +295,8 @@ impl Popover {
             .child(button("pin", tr("固定", "Pin"), pinned).on_click(cx.listener(|this, _, _, cx| {
                 this.monitor.update(cx, |m, cx| {
                     m.pinned = !m.pinned;
+                    let pinned = m.pinned;
+                    Settings::update(|s| s.pinned = pinned);
                     cx.notify();
                 })
             })))
@@ -520,7 +523,7 @@ fn compact_models(m: &Monitor, monitor: &Entity<Monitor>) -> impl IntoElement {
     let list = s.models.as_deref().unwrap_or_default();
     let empty = match &s.models {
         None => Some(tr("Ollama に接続できません", "Can't reach Ollama")),
-        Some(m) if m.is_empty() => Some(tr("ロード中のモデルはありません", "No models loaded")),
+        Some(m) if m.is_empty() && s.loading.is_none() => Some(tr("ロード済のモデルはありません", "No models loaded")),
         _ => None,
     };
     div()
@@ -531,6 +534,7 @@ fn compact_models(m: &Monitor, monitor: &Entity<Monitor>) -> impl IntoElement {
         .min_h_0()
         .gap(px(COMPACT_GAP))
         .overflow_y_scroll()
+        .children(s.loading.as_ref().map(compact_loading))
         .children(list.iter().map(|model| compact_model(model, unload_button(m, monitor, &model.name))))
         .children(empty.map(|text| {
             div().flex().flex_none().h(px(COMPACT_MODEL)).items_center().justify_center().text_color(rgb(pal().gray)).child(text)
@@ -841,7 +845,7 @@ fn models(m: &Monitor, monitor: &Entity<Monitor>) -> impl IntoElement {
     let list = s.models.as_deref().unwrap_or_default();
     let empty = match &s.models {
         None => Some(tr("Ollama に接続できません", "Can't reach Ollama")),
-        Some(m) if m.is_empty() => Some(tr("ロード中のモデルはありません", "No models loaded")),
+        Some(m) if m.is_empty() && s.loading.is_none() => Some(tr("ロード済のモデルはありません", "No models loaded")),
         _ => None,
     };
     div()
@@ -850,7 +854,7 @@ fn models(m: &Monitor, monitor: &Entity<Monitor>) -> impl IntoElement {
         .flex_1()
         .min_h_0()
         .gap(px(8.))
-        .child(div().text_color(rgb(pal().muted)).child(trf!("ロード中モデル {}", "Loaded models {}", list.len())))
+        .child(div().text_color(rgb(pal().muted)).child(trf!("ロード済モデル {}", "Loaded models {}", list.len())))
         .child(
             div()
                 .id("models")
@@ -860,6 +864,7 @@ fn models(m: &Monitor, monitor: &Entity<Monitor>) -> impl IntoElement {
                 .min_h_0()
                 .gap(px(8.))
                 .overflow_y_scroll()
+                .children(s.loading.as_ref().map(loading_card))
                 .children(list.iter().map(|model| model_card(model, unload_button(m, monitor, &model.name))))
                 .children(empty.map(|text| card().flex().justify_center().py(px(24.)).text_color(rgb(pal().gray)).child(text))),
         )
@@ -945,6 +950,50 @@ fn model_card(m: &Model, unload: gpui::Stateful<gpui::Div>) -> impl IntoElement 
                 )
                 .child(meta.join(" · ")),
         )
+}
+
+fn loading_name(l: &Loading) -> String {
+    l.name.clone().unwrap_or_else(|| tr("モデル", "Model").into())
+}
+
+/// 進み具合は API では分からないので、経過時間だけを出す
+fn loading_note(l: &Loading) -> String {
+    trf!("読み込み中 · {}:{:02} 経過", "Loading · {}:{:02} elapsed", l.secs / 60, l.secs % 60)
+}
+
+/// 詳細とラリーで、読み込んでいる最中のモデルを見せるカード
+fn loading_card(l: &Loading) -> gpui::Div {
+    card()
+        .flex_none()
+        .flex()
+        .items_center()
+        .gap(px(8.))
+        .px(px(14.))
+        .py(px(14.))
+        .border_color(rgba((pal().blue << 8) | 0x66))
+        .child(dot(pal().blue))
+        .child(div().min_w_0().truncate().text_size(px(14.)).font_weight(FontWeight::BOLD).child(loading_name(l)))
+        .child(div().flex_1())
+        .child(div().flex_none().text_color(rgb(pal().blue)).child(loading_note(l)))
+}
+
+fn compact_loading(l: &Loading) -> gpui::Div {
+    div()
+        .flex()
+        .flex_col()
+        .flex_none()
+        .h(px(COMPACT_MODEL))
+        .justify_center()
+        .gap(px(4.))
+        .child(
+            div()
+                .flex()
+                .items_center()
+                .gap(px(8.))
+                .child(dot(pal().blue))
+                .child(div().min_w_0().truncate().text_size(px(13.)).font_weight(FontWeight::BOLD).child(loading_name(l))),
+        )
+        .child(div().pl(px(16.)).text_size(px(11.)).text_color(rgb(pal().blue)).child(loading_note(l)))
 }
 
 fn gib(bytes: u64) -> f64 {

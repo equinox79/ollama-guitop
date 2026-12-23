@@ -1,7 +1,7 @@
 //! Ollama の状態。モデル一覧は /api/ps、生成中かどうかと tok/s は
 //! モデルごとの llama-server が持つ /slots から取る（同じマシンで動いているときだけ）。
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant, SystemTime};
 
@@ -51,12 +51,23 @@ pub struct Runner {
     pub ram: u64,
     /// GPU 専用メモリ。この環境で測れなければ None
     pub vram: Option<u64>,
+    /// 起動してからの秒数
+    pub secs: u64,
+}
+
+/// 読み込んでいる最中のモデル
+#[derive(Clone, Debug, PartialEq)]
+pub struct Loading {
+    /// どのモデルか分からないときは None
+    pub name: Option<String>,
+    /// 実行プロセスが起動してからの秒数
+    pub secs: u64,
 }
 
 impl Runner {
     pub fn from_args(args: &[String]) -> Option<Self> {
         let after = |flag: &str| args.iter().position(|a| a == flag).and_then(|i| args.get(i + 1));
-        Some(Self { blob: file_name(after("--model")?).to_string(), port: after("--port")?.parse().ok()?, ram: 0, vram: None })
+        Some(Self { blob: file_name(after("--model")?).to_string(), port: after("--port")?.parse().ok()?, ram: 0, vram: None, secs: 0 })
     }
 }
 
@@ -140,12 +151,28 @@ pub fn unload(model: &str) -> Result<(), String> {
         .map_err(|e| e.to_string())
 }
 
-pub struct Client {    pub base: String,
+#[derive(Deserialize)]
+struct Tags {
+    #[serde(default)]
+    models: Vec<Tag>,
+}
+
+#[derive(Deserialize)]
+struct Tag {
+    name: String,
+}
+
+pub struct Client {
+    pub base: String,
     agent: ureq::Agent,
     /// モデル名 → そのモデルが使う blob ファイル名
     blobs: HashMap<String, Vec<String>>,
     /// ポートごとの前回の (時刻, タスク番号, 生成済みトークン数)
     last: HashMap<u16, (Instant, i64, u64)>,
+    /// 一度でも準備ができた実行プロセスのポート
+    ready: HashSet<u16>,
+    /// 最後に取れたモデルの一覧
+    listed: Vec<Model>,
 }
 
 impl Client {
@@ -155,11 +182,23 @@ impl Client {
             agent: ureq::AgentBuilder::new().timeout(Duration::from_millis(900)).build(),
             blobs: HashMap::new(),
             last: HashMap::new(),
+            ready: HashSet::new(),
+            listed: Vec::new(),
         }
     }
 
-    /// サーバーに届かなければ None
+    /// サーバーに届かなければ None。
+    /// 実行プロセスがある間は、応答が遅いだけとみなして前回の一覧を返す
     pub fn models(&mut self, runners: &[Runner]) -> Option<Vec<Model>> {
+        match self.fetch(runners) {
+            Some(models) => self.listed = models,
+            None if runners.is_empty() => return None,
+            None => {}
+        }
+        Some(self.listed.clone())
+    }
+
+    fn fetch(&mut self, runners: &[Runner]) -> Option<Vec<Model>> {
         let ps: Ps = self.agent.get(&format!("{}/api/ps", self.base)).call().ok()?.into_json().ok()?;
         let now = chrono::Utc::now();
         let mut out = Vec::with_capacity(ps.models.len());
@@ -184,12 +223,31 @@ impl Client {
         Some(out)
     }
 
-    /// 読み込み中の実行プロセスは、/health に 503 を返す
-    pub fn loading(&self, runners: &[Runner]) -> bool {
-        runners.iter().any(|r| {
-            let reply = self.agent.get(&format!("http://127.0.0.1:{}/health", r.port)).call();
-            matches!(reply, Err(ureq::Error::Status(503, _)))
-        })
+    /// 読み込み中の実行プロセスは、/health に 503 を返す。
+    /// 起動した直後は応答もしないので、一度も準備ができていなければ読み込み中とみなす
+    pub fn loading(&mut self, runners: &[Runner]) -> Option<Loading> {
+        self.ready.retain(|port| runners.iter().any(|r| r.port == *port));
+        let mut found = None;
+        for r in runners {
+            match self.agent.get(&format!("http://127.0.0.1:{}/health", r.port)).call() {
+                Err(ureq::Error::Status(503, _)) => {}
+                Err(ureq::Error::Transport(_)) if !self.ready.contains(&r.port) => {}
+                Err(ureq::Error::Transport(_)) => continue,
+                _ => {
+                    self.ready.insert(r.port);
+                    continue;
+                }
+            }
+            found.get_or_insert(r);
+        }
+        let r = found?;
+        Some(Loading { name: self.name_of(&r.blob), secs: r.secs })
+    }
+
+    /// 取得済みのモデルから、この blob を使うものを探す
+    fn name_of(&mut self, blob: &str) -> Option<String> {
+        let tags: Tags = self.agent.get(&format!("{}/api/tags", self.base)).call().ok()?.into_json().ok()?;
+        tags.models.into_iter().map(|t| t.name).find(|name| self.blobs_of(name).iter().any(|b| b == blob))
     }
 
     /// 取得中かどうかは API では分からないので、モデル置き場の書きかけのファイルを見る
@@ -271,5 +329,42 @@ mod tests {
         let r = Runner::from_args(&args).unwrap();
         assert_eq!((r.blob.as_str(), r.port), ("sha256-abc", 57567));
         assert!(Runner::from_args(&args[..3]).is_none());
+    }
+
+    fn runner(port: u16) -> Runner {
+        Runner { blob: "sha256-abc".into(), port, ram: 0, vram: None, secs: 7 }
+    }
+
+    /// 何も待ち受けていないポート
+    fn closed_port() -> u16 {
+        std::net::TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap().port()
+    }
+
+    #[test]
+    fn slow_server_is_not_offline_while_a_runner_exists() {
+        let mut c = Client::new();
+        c.base = format!("http://127.0.0.1:{}", closed_port());
+        assert!(c.models(&[]).is_none());
+        assert!(c.models(&[runner(1)]).is_some_and(|m| m.is_empty()));
+    }
+
+    #[test]
+    fn silent_runner_is_loading_until_it_has_been_ready() {
+        use std::io::{Read, Write};
+        let mut c = Client::new();
+        c.base = format!("http://127.0.0.1:{}", closed_port());
+        // 応答しないうちは読み込み中
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let port = listener.local_addr().unwrap().port();
+        let server = std::thread::spawn(move || {
+            let (mut stream, _) = listener.accept().unwrap();
+            let _ = stream.read(&mut [0; 1024]).unwrap();
+            stream.write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 0\r\nConnection: close\r\n\r\n").unwrap();
+        });
+        assert_eq!(c.loading(&[runner(closed_port())]), Some(Loading { name: None, secs: 7 }));
+        // 一度 200 を返した後は、応答がなくても読み込み中にしない
+        assert_eq!(c.loading(&[runner(port)]), None);
+        server.join().unwrap();
+        assert_eq!(c.loading(&[runner(port)]), None);
     }
 }
